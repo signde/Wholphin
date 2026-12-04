@@ -1,4 +1,4 @@
-TrueHD MAT packing in TrueHdMatPacker.kt is adapted from FFmpeg libavformat/spdifenc.c.
+TrueHD MAT packing in TrueHdMatPacker.kt and DTS-HD packing in DtsHdIecPacker.kt are adapted from FFmpeg libavformat/spdifenc.c.
 Copyright (c) 2009 Bartlomiej Wolowiec, 2010 and 2020 Anssi Hannula, 2010 Carl Eugen Hoyos.
 Licensed under LGPL version 2.1 or later.
 

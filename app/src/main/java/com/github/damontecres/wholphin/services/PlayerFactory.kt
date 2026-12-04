@@ -387,7 +387,7 @@ class WholphinRenderersFactory(
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                     .setAudioOutputProvider(duneOutput)
                     .build()
-            return duneOutput.withEndOfStreamDrain(sink)
+            return duneOutput.wrap(sink)
         }
         if (!isCube3) return super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
         val outputProvider =
