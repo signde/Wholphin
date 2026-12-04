@@ -4,11 +4,12 @@
 #include <cstring>
 #include <dvfelplay.h>
 #include <jni.h>
+#include <sys/system_properties.h>
 
 struct Session {
   int width, height;
   dvfp *fel = nullptr;
-  bool classified = false;
+  int layer = DVFP_EL_NONE;
   bool pending = false;
   ~Session() {
     if (fel)
@@ -23,6 +24,15 @@ static void publishLevels(JNIEnv *env, jintArray dest, const dvfp_rpu_levels& s)
                          s.l1_min, s.l1_max, s.l1_avg, s.l5_left, s.l5_right,
                          s.l5_top, s.l5_bottom, s.l6_min, s.l6_max, s.l6_cll, s.l6_fall};
   env->SetIntArrayRegion(dest, 0, sizeof(values) / sizeof(values[0]), values);
+}
+static bool isS928x() {
+  char platform[PROP_VALUE_MAX]{};
+  return __system_property_get("ro.board.platform", platform) > 0 &&
+         !strcmp(platform, "s5");
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_github_damontecres_wholphin_util_FireTvFel_nativeIsS928x(JNIEnv *, jobject) {
+  return isS928x();
 }
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_github_damontecres_wholphin_util_FireTvFel_nativeAvailable(JNIEnv *,
@@ -48,7 +58,7 @@ Java_com_github_damontecres_wholphin_util_FireTvFel_nativePrepare(
     return 0;
   }
   auto *bytes = base + offset;
-  if (!s->classified) {
+  if (s->layer == DVFP_EL_NONE) {
     dvfp_rpu_info info{};
     if (dvfp_probe(bytes, size, &info) != 0) {
       fail(env, "Invalid Dolby Vision RPU");
@@ -60,20 +70,22 @@ Java_com_github_damontecres_wholphin_util_FireTvFel_nativePrepare(
       fail(env, "Expected original Profile 7 RPU");
       return 0;
     }
-    if (info.el_type == DVFP_EL_FEL) {
-      s->fel = dvfp_open(s->width, s->height, DVFP_MODE_FEL);
-      if (!s->fel) {
-        fail(env, "Fire TV FEL session could not start");
-        return 0;
-      }
-    } else if (info.el_type != DVFP_EL_MEL) {
+    if (info.el_type != DVFP_EL_FEL && info.el_type != DVFP_EL_MEL) {
       fail(env, "Unknown Profile 7 enhancement layer");
       return 0;
     }
-    s->classified = true;
+    if (info.el_type == DVFP_EL_FEL || isS928x()) {
+      const int mode = info.el_type == DVFP_EL_FEL ? DVFP_MODE_FEL : DVFP_MODE_CONVERT;
+      s->fel = dvfp_open(s->width, s->height, mode);
+      if (!s->fel) {
+        fail(env, "Profile 7 session could not start");
+        return 0;
+      }
+    }
+    s->layer = info.el_type;
     __android_log_print(
-        ANDROID_LOG_INFO, "WholphinFEL", "Original P7 %s, %dx%d; RPU preserved",
-        s->fel ? "FEL hardware composition" : "MEL", s->width, s->height);
+        ANDROID_LOG_INFO, "WholphinFEL", "Original P7 %s, %dx%d",
+        s->layer == DVFP_EL_FEL ? "FEL hardware composition" : "MEL", s->width, s->height);
   }
   dvfp_rpu_levels levels;
   if (!s->fel) {
@@ -107,9 +119,7 @@ Java_com_github_damontecres_wholphin_util_FireTvFel_nativeCommit(JNIEnv *,
     dvfp_commit(s->fel, pts);
     s->pending = false;
   }
-  if (!s || !s->classified)
-    return 0;
-  return s->fel ? DVFP_EL_FEL : DVFP_EL_MEL;
+  return s ? s->layer : DVFP_EL_NONE;
 }
 extern "C" JNIEXPORT void JNICALL
 Java_com_github_damontecres_wholphin_util_FireTvFel_nativeFlush(JNIEnv *,

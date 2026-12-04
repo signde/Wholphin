@@ -3,6 +3,8 @@
 package com.github.damontecres.wholphin.util
 
 import android.media.MediaCodec
+import android.media.MediaCodecInfo.CodecProfileLevel
+import android.media.MediaFormat
 import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.Format
@@ -22,13 +24,16 @@ import java.util.concurrent.atomic.AtomicReference
 /** Hardware Profile 7 processing is opt-in through the module's session interface. */
 object FireTvFel {
     private val loaded =
-        Build.MODEL == "AFTGAZL" &&
-            runCatching {
-                System.loadLibrary("wholphinfel")
-                true
-            }.getOrDefault(false)
+        runCatching {
+            System.loadLibrary("wholphinfel")
+            true
+        }.getOrDefault(false)
 
-    fun available(): Boolean = loaded && nativeAvailable()
+    val usesS928xComposer = loaded && nativeIsS928x()
+
+    fun available(): Boolean = loaded && (Build.MODEL == "AFTGAZL" || usesS928xComposer) && nativeAvailable()
+
+    private external fun nativeIsS928x(): Boolean
 
     external fun nativeAvailable(): Boolean
 
@@ -87,7 +92,11 @@ class FireTvFelCodecAdapterFactory(
         check(configuration.codecInfo.mimeType == MimeTypes.VIDEO_DOLBY_VISION) {
             "Native Profile 7 requires the Dolby Vision decoder"
         }
-        Timber.i("Fire TV native P7 decoder: %s", configuration.codecInfo.name)
+        if (FireTvFel.usesS928xComposer) {
+            // dvfelplay sends a P8.1 base stream to MediaCodec and applies the FEL on the GPU.
+            configuration.mediaFormat.setInteger(MediaFormat.KEY_PROFILE, CodecProfileLevel.DolbyVisionProfileDvheSt)
+        }
+        Timber.i("Native P7 decoder: %s", configuration.codecInfo.name)
         return FireTvFelCodecAdapter(
             delegate.createAdapter(configuration),
             NativeFelSession(configuration.format, activeTrack),
