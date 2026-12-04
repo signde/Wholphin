@@ -48,6 +48,7 @@ import com.github.damontecres.wholphin.util.CubeAudioTrackBufferSizeProvider
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7Conversion
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7ExtractorsFactory
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7Filter
+import com.github.damontecres.wholphin.util.DuneAudioOutputProvider
 import com.github.damontecres.wholphin.util.FireTvFel
 import com.github.damontecres.wholphin.util.FireTvFelAnalyticsListener
 import com.github.damontecres.wholphin.util.FireTvFelCodecAdapterFactory
@@ -377,6 +378,17 @@ class WholphinRenderersFactory(
         enableAudioOutputPlaybackParams: Boolean,
     ): AudioSink? {
         val isCube3 = Build.MODEL == "AFTGAZL"
+        if (Build.MANUFACTURER.equals("DuneHD", ignoreCase = true) && FireTvFel.usesS928xComposer) {
+            val duneOutput = DuneAudioOutputProvider(context)
+            val sink =
+                DefaultAudioSink
+                    .Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                    .setAudioOutputProvider(duneOutput)
+                    .build()
+            return duneOutput.withEndOfStreamDrain(sink)
+        }
         if (!isCube3) return super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
         val outputProvider =
             AudioTrackAudioOutputProvider
