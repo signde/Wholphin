@@ -17,7 +17,6 @@ import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.R
-import com.github.damontecres.wholphin.services.UpdateChecker.Companion.ASSET_NAME
 import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.showToast
@@ -28,10 +27,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -57,14 +55,13 @@ class UpdateChecker
         @param:StandardOkHttpClient private val okHttpClient: OkHttpClient,
     ) {
         companion object {
-            const val ASSET_NAME = "Wholphin"
+            const val RELEASES_URL = "https://api.github.com/repos/signde/Wholphin/releases"
+            const val ASSET_NAME = "Wholphin-FEL"
             const val APK_NAME = "$ASSET_NAME.apk"
 
             private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 
-            private val NOTE_REGEX = Regex("<!-- app-note:(.+) -->")
-
-            val ACTIVE = BuildConfig.UPDATING_ENABLED
+            val ACTIVE = BuildConfig.UPDATING_ENABLED && !BuildConfig.DEBUG
         }
 
         /**
@@ -72,10 +69,7 @@ class UpdateChecker
          *
          * This is safe to call many times because it will only show the toast at most once every 12 hours
          */
-        suspend fun maybeShowUpdateToast(
-            updateUrl: String,
-            showNegativeToast: Boolean = false,
-        ) {
+        suspend fun maybeShowUpdateToast(updateUrl: String) {
             val pref = PreferenceManager.getDefaultSharedPreferences(context)
             val now = Date()
             val lastUpdateCheckThreshold =
@@ -89,33 +83,16 @@ class UpdateChecker
                 )
             val timeSince = (now.time - lastUpdateCheck).milliseconds
             Timber.v("Last successful update check was $timeSince ago")
+            if (timeSince < lastUpdateCheckThreshold) return
+            val latestRelease = getLatestRelease(updateUrl) ?: return
+            pref.edit { putLong(context.getString(R.string.pref_key_update_last_check), now.time) }
             val installedVersion = getInstalledVersion()
-            val latestRelease = getLatestRelease(updateUrl)
-            if (latestRelease != null && latestRelease.version.isGreaterThan(installedVersion)) {
-                Timber.v("Update available $installedVersion => ${latestRelease.version}")
-                pref.edit {
-                    putLong(context.getString(R.string.pref_key_update_last_check), now.time)
-                }
-                if (lastUpdateCheckThreshold >= timeSince) {
-                    Timber.i(
-                        "Skipping update notification, threshold is $lastUpdateCheckThreshold",
-                    )
-                } else {
-                    showToast(
-                        context,
-                        "Update available: $installedVersion => ${latestRelease.version}!",
-                        Toast.LENGTH_LONG,
-                    )
-                }
-            } else {
-                Timber.v("No update available for $installedVersion")
-                if (showNegativeToast) {
-                    showToast(
-                        context,
-                        "No updates available, $installedVersion is the latest!",
-                        Toast.LENGTH_LONG,
-                    )
-                }
+            if (latestRelease.version.isGreaterThan(installedVersion)) {
+                showToast(
+                    context,
+                    "Update available: $installedVersion => ${latestRelease.version}!",
+                    Toast.LENGTH_LONG,
+                )
             }
         }
 
@@ -124,12 +101,11 @@ class UpdateChecker
          */
         fun getInstalledVersion(): Version {
             val pkgInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            return Version.fromString(pkgInfo.versionName!!)
+            return requireNotNull(Version.tryFromString(pkgInfo.versionName, includeFelRevision = true))
         }
 
         suspend fun getRelease(version: Version): Release? {
-            val url =
-                "https://api.github.com/repos/damontecres/Wholphin/releases/tags/v${version.major}.${version.minor}.${version.patch}"
+            val url = "$RELEASES_URL/tags/${version.releaseTag}"
             return withContext(WholphinDispatchers.IO) {
                 val request =
                     Request
@@ -159,31 +135,7 @@ class UpdateChecker
             return okHttpClient.newCall(request).execute().use {
                 if (it.isSuccessful) {
                     val result = Json.parseToJsonElement(it.body.string())
-                    val name = result.jsonObject["name"]?.jsonPrimitive?.contentOrNull
-                    val version = Version.tryFromString(name)
-                    val publishedAt =
-                        result.jsonObject["published_at"]?.jsonPrimitive?.contentOrNull
-                    val body = result.jsonObject["body"]?.jsonPrimitive?.contentOrNull
-                    val downloadUrl =
-                        result.jsonObject["assets"]
-                            ?.jsonArray
-                            ?.let { assets -> getDownloadUrl(assets, BuildConfig.DEBUG) }
-                    Timber.v("version=$version, downloadUrl=$downloadUrl")
-                    if (version != null) {
-                        val notes =
-                            if (body.isNotNullOrBlank()) {
-                                NOTE_REGEX
-                                    .findAll(body)
-                                    .map { m ->
-                                        m.groupValues[1]
-                                    }.toList()
-                            } else {
-                                emptyList()
-                            }
-                        return@use Release(version, downloadUrl, publishedAt, body, notes)
-                    } else {
-                        Timber.w("Update version parsing failed. name=$name")
-                    }
+                    return@use latestFelRelease(result, Build.SUPPORTED_ABIS.toList())
                 } else {
                     Timber.w("Update check failed ${it.code}: ${it.message}")
                 }
@@ -338,7 +290,7 @@ class UpdateChecker
                         context.contentResolver.delete(
                             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                             "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND ${MediaStore.MediaColumns.MIME_TYPE} = ?",
-                            arrayOf("$ASSET_NAME%", APK_MIME_TYPE),
+                            arrayOf(APK_NAME, APK_MIME_TYPE),
                         )
                     Timber.i("Deleted $deletedRows rows")
                 } else {
@@ -401,37 +353,38 @@ suspend fun copyTo(
         return@withContext bytesCopied
     }
 
-fun getDownloadUrl(
-    assets: JsonArray,
-    debug: Boolean,
-    supportedABIs: List<String> = Build.SUPPORTED_ABIS.toList(),
-): String? {
-    val abiSuffix = supportedABIs.firstOrNull().let { if (it != null) "-$it" else "" }
-    val releaseSuffix = if (debug) "-debug" else "-release"
-    val preferredNames =
-        buildList {
-            add("$ASSET_NAME${releaseSuffix}$abiSuffix.apk")
-            add("$ASSET_NAME$releaseSuffix.apk")
-            if (!debug) {
-                if (abiSuffix.isNotNullOrBlank()) {
-                    add("$ASSET_NAME$abiSuffix.apk")
-                }
-                add("$ASSET_NAME.apk")
-            }
-        }
-    var preferredAsset: JsonObject? = null
-    outer@ for (name in preferredNames) {
-        for (asset in assets) {
-            val assetName =
-                asset.jsonObject["name"]?.jsonPrimitive?.contentOrNull
-            if (name == assetName) {
-                preferredAsset = asset.jsonObject
-                break@outer
-            }
-        }
-    }
-    return preferredAsset
-        ?.get("browser_download_url")
-        ?.jsonPrimitive
-        ?.contentOrNull
+private val noteRegex = Regex("<!-- app-note:(.+) -->")
+
+internal fun latestFelRelease(
+    response: JsonElement,
+    supportedAbis: List<String>,
+): Release? {
+    val releases = if (response is JsonArray) response else listOf(response)
+    return releases
+        .mapNotNull { element ->
+            val release = element as? JsonObject ?: return@mapNotNull null
+            if (release["draft"]?.jsonPrimitive?.content == "true") return@mapNotNull null
+            val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val version = Version.tryFromString(tag, includeFelRevision = true) ?: return@mapNotNull null
+            if (version.felRevision == null || version.releaseTag != tag) return@mapNotNull null
+            val assets = release["assets"] as? JsonArray ?: return@mapNotNull null
+            val url =
+                supportedAbis.firstNotNullOfOrNull { abi ->
+                    val name = "Wholphin-FEL-$tag-$abi.apk"
+                    assets
+                        .filterIsInstance<JsonObject>()
+                        .firstOrNull { it["name"]?.jsonPrimitive?.content == name }
+                        ?.get("browser_download_url")
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                } ?: return@mapNotNull null
+            val body = release["body"]?.jsonPrimitive?.contentOrNull
+            Release(
+                version,
+                url,
+                release["published_at"]?.jsonPrimitive?.contentOrNull,
+                body,
+                noteRegex.findAll(body.orEmpty()).map { it.groupValues[1] }.toList(),
+            )
+        }.reduceOrNull { best, candidate -> if (candidate.version.isGreaterThan(best.version)) candidate else best }
 }

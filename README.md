@@ -55,8 +55,12 @@ for this feature.
 The app uses `com.github.damontecres.wholphin.fel`, so it can coexist with stock
 Wholphin. Future signed releases can install over this release. An earlier debug
 build with the same package uses a different key: back up its settings and
-uninstall it before installing the signed APK. Updates to this Fire TV build
-must be installed manually from this fork’s releases.
+uninstall it before installing the signed APK. If your installed version is v1.1.2-fel.4 or earlier, sideload the next APK once.
+Builds with the updater check this fork’s Cube releases when the app opens and
+show a message when an update is available. Open Settings to review and install
+it. Fire OS may ask you to allow Wholphin FEL to install apps the first time.
+You can turn off automatic checks in Settings. The separate S928X test builds
+have their own release tags.
 
 ## Limitations
 

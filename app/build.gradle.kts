@@ -161,7 +161,7 @@ configure<ApplicationExtension> {
         create("firetv") {
             dimension = "version"
             manifestPlaceholders += mapOf(featureLeanback to true)
-            setFeatureFlag(featureUpdate, false)
+            setFeatureFlag(featureUpdate, true)
             setFeatureFlag(featureDiscover, false)
         }
     }

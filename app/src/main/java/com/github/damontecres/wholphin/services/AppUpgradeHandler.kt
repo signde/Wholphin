@@ -68,7 +68,7 @@ class AppUpgradeHandler
         private val seriesTrackChoiceDao: SeriesTrackChoiceDao,
     ) {
         val pkgInfo: PackageInfo get() = context.packageManager.getPackageInfo(context.packageName, 0)
-        val currentVersion: Version get() = Version.fromString(pkgInfo.versionName!!)
+        val currentVersion: Version get() = requireNotNull(Version.tryFromString(pkgInfo.versionName, includeFelRevision = true))
 
         fun needUpgrade(): Boolean {
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)

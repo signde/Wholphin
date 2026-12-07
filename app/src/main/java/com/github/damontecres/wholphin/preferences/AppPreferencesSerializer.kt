@@ -195,7 +195,14 @@ class AppPreferencesSerializer
 
         override suspend fun readFrom(input: InputStream): AppPreferences {
             try {
-                return AppPreferences.parseFrom(input)
+                val preferences = AppPreferences.parseFrom(input)
+                return if (preferences.updateUrl == "https://api.github.com/repos/damontecres/Wholphin/releases/latest" ||
+                    preferences.updateUrl.isBlank()
+                ) {
+                    preferences.update { updateUrl = AppPreference.UpdateUrl.defaultValue }
+                } else {
+                    preferences
+                }
             } catch (exception: InvalidProtocolBufferException) {
                 throw CorruptionException("Cannot read proto.", exception)
             }

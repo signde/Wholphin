@@ -12,6 +12,7 @@ data class Version(
     val patch: Int,
     val numCommits: Int? = null,
     val hash: String? = null,
+    val felRevision: Int? = null,
 ) {
     /**
      * Is this version at least the given version
@@ -26,7 +27,7 @@ data class Version(
                 if (this.patch > version.patch) {
                     return true
                 } else if (this.patch == version.patch) {
-                    if (this.compareNumCommits(version) >= 0) {
+                    if (this.compareRevisionAndCommits(version) >= 0) {
                         return true
                     }
                 }
@@ -48,7 +49,7 @@ data class Version(
                 if (this.patch > version.patch) {
                     return true
                 } else if (this.patch == version.patch) {
-                    if (this.compareNumCommits(version) > 0) {
+                    if (this.compareRevisionAndCommits(version) > 0) {
                         return true
                     }
                 }
@@ -67,17 +68,28 @@ data class Version(
      */
     fun isEqualOrBefore(version: Version): Boolean = !isGreaterThan(version)
 
-    private fun compareNumCommits(version: Version): Int = (this.numCommits ?: 0) - (version.numCommits ?: 0)
+    private fun compareRevisionAndCommits(version: Version): Int =
+        compareValuesBy(this, version, { it.felRevision ?: 0 }, { it.numCommits ?: 0 })
+
+    val releaseTag: String
+        get() {
+            val base = "v$major.$minor.$patch"
+            return when (felRevision) {
+                null -> base
+                0 -> "$base-fel"
+                else -> "$base-fel.$felRevision"
+            }
+        }
 
     override fun toString(): String =
         if (numCommits != null && numCommits > 0 && hash != null) {
-            "v$major.$minor.$patch-$numCommits-g$hash"
+            "$releaseTag-$numCommits-g$hash"
         } else {
-            "v$major.$minor.$patch"
+            releaseTag
         }
 
     companion object {
-        private val VERSION_REGEX = Regex("v?(\\d+)\\.(\\d+)\\.(\\d+)(?:-fel(?:\\.[1-9]\\d*)?)?(-(\\d+)-g([a-zA-Z0-9]+))?")
+        private val VERSION_REGEX = Regex("v?(\\d+)\\.(\\d+)\\.(\\d+)(-fel(?:\\.([1-9]\\d*))?)?(?:-(\\d+)-g([a-zA-Z0-9]+))?")
 
         /**
          * Parse a version string throwing if it is invalid
@@ -94,7 +106,11 @@ data class Version(
         /**
          * Attempt to parse a version string or else return null
          */
-        fun tryFromString(version: String?): Version? {
+        fun tryFromString(
+            version: String?,
+            // Upstream migrations compare only the base version and commit count.
+            includeFelRevision: Boolean = false,
+        ): Version? {
             if (version == null) {
                 return null
             }
@@ -102,13 +118,17 @@ data class Version(
             return if (m == null) {
                 null
             } else {
-                val major = m.groups[1]!!.value.toInt()
-                val minor = m.groups[2]!!.value.toInt()
-                val patch = m.groups[3]!!.value.toInt()
-                // group 4 is the optional commit info
-                val numCommits = m.groups[5]?.value?.toInt()
-                val hash = m.groups[6]?.value
-                Version(major, minor, patch, numCommits, hash)
+                val major = m.groupValues[1].toIntOrNull() ?: return null
+                val minor = m.groupValues[2].toIntOrNull() ?: return null
+                val patch = m.groupValues[3].toIntOrNull() ?: return null
+                val revision =
+                    if (includeFelRevision && m.groups[4] != null) {
+                        m.groups[5]?.let { it.value.toIntOrNull() ?: return null } ?: 0
+                    } else {
+                        null
+                    }
+                val commits = m.groups[6]?.let { it.value.toIntOrNull() ?: return null }
+                Version(major, minor, patch, commits, m.groups[7]?.value, revision)
             }
         }
     }
