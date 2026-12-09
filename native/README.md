@@ -73,9 +73,40 @@ gitignored output but does not build them:
 ```
 
 Add `scripts/build-firetv-audio.sh` (below) for the FFmpeg audio extension.
+Add `scripts/build-firetv-omniphony.sh` for spatial audio on headphones
+(`native/omniphony/README.md`); without it the app has no Omniphony. Add
+`scripts/build-firetv-usb-audio.sh` for direct USB output; without it USB DACs
+play through Android's audio.
 `assembleFiretvRelease` fails if an ARMv7 APK (the `armeabi-v7a` split or the
 universal APK) lacks `lib/armeabi-v7a/libwholphinmvc3d.so`, the Blu-ray 3D
 library (`native/mvc3d/README.md`).
+
+## Spatial audio on headphones
+
+Omniphony's binaural engine is not part of Wholphin: it runs in a separate app,
+the Omniphony add-on (`io.github.en6ads.omniphony`, GPL-3.0-or-later, built and
+released on its own: https://github.com/en6ads/omniphony-android-addon). With the
+add-on installed and the experimental Omniphony
+switch on, the player renders surround, Atmos and DTS:X for wired, USB or
+Bluetooth headphones through it: each session is one of the add-on's helper
+programs, reached over two pipes (`util/omniphony/OmniphonyAddon.kt`). HDMI
+output is unchanged, and without the add-on Wholphin is as before.
+
+## Direct USB output
+
+`scripts/build-firetv-usb-audio.sh` builds `native/usb-audio/usb_audio_jni.c`,
+which streams PCM to a USB Audio Class 1.0 or 2.0 DAC through usbfs, past
+Android's mixer, volume and resampler. With the experimental Direct USB output
+switch on (off by default, apart from Omniphony's), the player takes a USB DAC
+from Android while a video plays and gives it back when playback ends. The DAC
+keeps its own volume and mute: Wholphin reads them, for the log, and never sets
+them. Android's volume and the remote's volume keys do not reach the DAC then:
+the volume is set on the DAC, or on what it feeds. The audio reaches it as
+decoded, 16-bit and 24-bit bit for bit. For a DAC without a volume control of
+its own, the experimental USB DAC volume control (off by default) adds a volume
+to the player's menu while the DAC is held: a digital gain from full down to
+−60 dB, kept between videos, with the player's volume (its ducking included)
+applied on top. Off, no gain is applied at all.
 
 ## Local audio decoding and library labels
 

@@ -28,6 +28,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -42,6 +43,7 @@ import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.preferences.AppPreference
+import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.ExperimentalPreference
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.SilentDialog
@@ -53,6 +55,7 @@ import com.github.damontecres.wholphin.ui.playback.overlay.BottomDialogItem
 import com.github.damontecres.wholphin.ui.playback.overlay.PlaybackAction
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.Mvc3d
+import com.github.damontecres.wholphin.util.usb.UsbDirectVolume
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
@@ -69,6 +72,12 @@ enum class PlaybackDialogType {
     /** Flips the eyes of a 3D session at once (no dialog of its own). */
     STEREO_EYES,
     STEREO_DEPTH,
+
+    /** Omniphony's spatial audio settings, while the player has Omniphony. */
+    SPATIAL_AUDIO,
+
+    /** Direct USB output's volume, while a DAC is held and its volume control is on. */
+    USB_DAC_VOLUME,
 }
 
 data class PlaybackSettings(
@@ -87,6 +96,12 @@ data class PlaybackSettings(
     val stereoEyes: Mvc3d.Eyes? = null,
     /** The UI depth of a 3D session that shows the UI over both eyes, else null */
     val stereoDepthPx: Int? = null,
+    /** The preferences, for the spatial audio settings, while the player has Omniphony; else null */
+    val spatialAudio: AppPreferences? = null,
+    /** What Omniphony renders now, if anything */
+    val spatialAudioRendering: String? = null,
+    /** The preferences, for the USB DAC volume, while a DAC is held and its volume control is on; else null */
+    val usbDacVolume: AppPreferences? = null,
 )
 
 /**
@@ -108,6 +123,8 @@ fun PlaybackDialog(
     onClickPlaybackDialogType: (PlaybackDialogType) -> Unit,
     onPlaybackActionClick: (PlaybackAction) -> Unit,
     onChangeSubtitleDelay: (Duration) -> Unit,
+    onChangeSpatialAudio: (transform: (AppPreferences) -> AppPreferences) -> Unit = {},
+    onChangeUsbDacVolume: (transform: (AppPreferences) -> AppPreferences) -> Unit = {},
 ) {
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     // TODO, shouldn't this work out of the box?
@@ -197,6 +214,28 @@ fun PlaybackDialog(
                                 data = PlaybackDialogType.STEREO_DEPTH,
                                 headline = stringResource(R.string.mvc_ui_depth),
                                 supporting = stereoDepthLabel(px),
+                            ),
+                        )
+                    }
+                    if (settings.spatialAudio != null) {
+                        add(
+                            BottomDialogItem(
+                                data = PlaybackDialogType.SPATIAL_AUDIO,
+                                headline = stringResource(R.string.spatial_audio),
+                                supporting = settings.spatialAudioRendering ?: stringResource(R.string.omniphony_not_rendering),
+                            ),
+                        )
+                    }
+                    settings.usbDacVolume?.let { preferences ->
+                        add(
+                            BottomDialogItem(
+                                data = PlaybackDialogType.USB_DAC_VOLUME,
+                                headline = stringResource(R.string.usb_direct_volume),
+                                supporting =
+                                    UsbDirectVolume.label(
+                                        LocalContext.current,
+                                        preferences.experimentalPreferences.usbDirectVolumeDb,
+                                    ),
                             ),
                         )
                     }
@@ -328,6 +367,35 @@ fun PlaybackDialog(
         }
 
         PlaybackDialogType.STEREO_EYES -> {}
+
+        PlaybackDialogType.SPATIAL_AUDIO -> {
+            settings.spatialAudio?.let { preferences ->
+                SpatialAudioDialog(
+                    preferences = preferences,
+                    rendering = settings.spatialAudioRendering,
+                    onChange = onChangeSpatialAudio,
+                    onDismissRequest = {
+                        onControllerInteraction.invoke()
+                        onDismissRequest.invoke()
+                    },
+                    gravity = leftGravity,
+                )
+            }
+        }
+
+        PlaybackDialogType.USB_DAC_VOLUME -> {
+            settings.usbDacVolume?.let { preferences ->
+                UsbDacVolumeDialog(
+                    preferences = preferences,
+                    onChange = onChangeUsbDacVolume,
+                    onDismissRequest = {
+                        onControllerInteraction.invoke()
+                        onDismissRequest.invoke()
+                    },
+                    gravity = leftGravity,
+                )
+            }
+        }
 
         PlaybackDialogType.STEREO_DEPTH -> {
             val choices =

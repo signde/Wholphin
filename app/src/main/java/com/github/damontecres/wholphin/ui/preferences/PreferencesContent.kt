@@ -55,12 +55,14 @@ import com.github.damontecres.wholphin.preferences.ExoPlayerPreferences
 import com.github.damontecres.wholphin.preferences.ExperimentalPreference
 import com.github.damontecres.wholphin.preferences.HdrFormatPreferences
 import com.github.damontecres.wholphin.preferences.MpvPreferences
+import com.github.damontecres.wholphin.preferences.OmniphonyPreference
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.ScreensaverPreference
 import com.github.damontecres.wholphin.preferences.SkipSegmentPreferences
 import com.github.damontecres.wholphin.preferences.advancedPreferences
 import com.github.damontecres.wholphin.preferences.basicPreferences
 import com.github.damontecres.wholphin.preferences.experimentalPreferences
+import com.github.damontecres.wholphin.preferences.experimentalSubSettings
 import com.github.damontecres.wholphin.preferences.lazyListWrapScrolling
 import com.github.damontecres.wholphin.preferences.screensaverPreferences
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
@@ -315,6 +317,8 @@ fun PreferencesContent(
                             val focused = interactionSource.collectIsFocusedAsState().value
                             val focusModifier =
                                 Modifier
+                                    // A switch's own settings, set in under it
+                                    .ifElse(pref in experimentalSubSettings, Modifier.padding(start = 32.dp))
                                     .ifElse(
                                         groupIndex == focusedIndex.first && prefIndex == focusedIndex.second,
                                         Modifier.focusRequester(focusRequester),
@@ -442,6 +446,19 @@ fun PreferencesContent(
                                         title = stringResource(pref.title),
                                         onClick = {
                                             viewModel.resetSubtitleSettings()
+                                        },
+                                        modifier = focusModifier,
+                                        summary = pref.summary(context, null),
+                                        onLongClick = {},
+                                        interactionSource = interactionSource,
+                                    )
+                                }
+
+                                OmniphonyPreference.Reset -> {
+                                    ClickPreference(
+                                        title = stringResource(pref.title),
+                                        onClick = {
+                                            viewModel.resetSpatialAudio()
                                         },
                                         modifier = focusModifier,
                                         summary = pref.summary(context, null),
