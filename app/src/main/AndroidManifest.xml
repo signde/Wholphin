@@ -36,6 +36,8 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="video/*" />
         </intent>
+        <!-- The Omniphony add-on, which renders spatial audio for headphones (util/omniphony/OmniphonyAddon) -->
+        <package android:name="io.github.en6ads.omniphony" />
     </queries>
 
     <application

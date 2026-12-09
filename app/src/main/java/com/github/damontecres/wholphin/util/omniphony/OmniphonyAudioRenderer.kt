@@ -21,11 +21,12 @@ import androidx.media3.exoplayer.audio.DecoderAudioRenderer
 import com.github.damontecres.wholphin.util.usb.UsbDirect
 
 /**
- * Plays TrueHD, E-AC-3 and DTS through Omniphony ([OmniphonyDecoder]) while headphones are connected and the setting
- * is on; first among the audio renderers, so it is chosen ahead of passthrough, FFmpeg and MediaCodec for those
- * formats. Otherwise it supports nothing and the others play them as before. Connecting or removing headphones, or
- * turning binaural rendering or the objects on or off in the player's menu, makes the player choose again, so
- * passthrough comes back with HDMI. It renders with [OmniphonyLive]'s settings, which that menu changes.
+ * Plays TrueHD, E-AC-3 and DTS through Omniphony ([OmniphonyDecoder]) while media plays on headphones
+ * ([OmniphonyOutput.playsOnHeadphones]) and the setting is on; first among the audio renderers, so it is chosen ahead
+ * of passthrough, FFmpeg and MediaCodec for those formats. Otherwise it supports nothing and the others play them as
+ * before. Connecting or removing headphones, or turning binaural rendering or the objects on or off in the player's
+ * menu, makes the player choose again, so passthrough comes back with HDMI, where the HDMI device takes it. It
+ * renders with [OmniphonyLive]'s settings, which that menu changes.
  */
 class OmniphonyAudioRenderer(
     private val context: Context,
@@ -78,19 +79,20 @@ class OmniphonyAudioRenderer(
         val codec = requireNotNull(OmniphonyDecoder.codecFor(format.sampleMimeType))
         return OmniphonyDecoder(
             format,
+            context,
             codec,
-            prepare = { OmniphonyOutput.prepare(context, it, channels = null) },
+            config = { it.yaml(channels = null) },
             settings = { OmniphonyLive.settings },
         )
     }
 
-    /** With the settings on, the libraries in the build and headphones connected, it plays its formats. */
+    /** With the settings on, the add-on installed and media playing on headphones, it plays its formats. */
     private fun plays(): Boolean {
         val settings = OmniphonyLive.settings
         return settings.binauralOnHeadphones &&
             settings.objects &&
-            OmniphonyNative.isAvailable(context) &&
-            OmniphonyOutput.headphonesConnected(context)
+            OmniphonyAddon.isAvailable(context) &&
+            OmniphonyOutput.playsOnHeadphones(context)
     }
 
     /** Binaural rendering or the objects turned on or off: the player chooses its audio renderer again. */

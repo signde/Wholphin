@@ -28,8 +28,9 @@ import java.nio.ByteOrder
  *
  * Not an AudioProcessor: DefaultAudioSink runs those only on 16-bit PCM when float output is on, as on the Cube,
  * and FFmpeg decodes to float there. Passthrough, the object renderer's own output ([objectRendererActive]) and
- * everything while headphones are not connected go to the sink behind unchanged. It renders with [OmniphonyLive]'s
- * settings: when the player's menu changes them, the session starts again with them where the old one stopped.
+ * everything while media does not play on headphones go to the sink behind unchanged. It renders with [OmniphonyLive]'s
+ * settings: when the player's menu changes them, the session starts again with them where the old one stopped. Each
+ * session is a helper of the Omniphony add-on's ([OmniphonyAddon]).
  */
 class OmniphonyPcmSink(
     sink: AudioSink,
@@ -41,8 +42,13 @@ class OmniphonyPcmSink(
     @Volatile
     var objectRendererActive = false
 
-    private var handle = 0L
+    private var session: OmniphonySession? = null
     private var input: Format? = null
+
+    // A helper that ends while it plays (it crashed, or Android ended the add-on) is started again once; if that one
+    // ends too, the PCM plays as it was decoded from then on
+    private var helperRestarted = false
+    private var helperGaveUp = false
 
     /** The settings the session renders with (or was last asked to). */
     private var sessionSettings = OmniphonyLive.settings
@@ -96,14 +102,15 @@ class OmniphonyPcmSink(
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
         val format = audioSinkConfig.format
         lastConfig = audioSinkConfig
-        release(handle)
-        handle = 0L
+        release(session)
+        session = null
         input = null
         sessionSettings = OmniphonyLive.settings
         if (wanted(format)) {
             val channels = format.channelCount
-            handle = start(format, sessionSettings)
-            if (handle == 0L) {
+            val started = start(format, sessionSettings)
+            session = started
+            if (started == null) {
                 Timber.w("Omniphony: no PCM session for %d ch at %d Hz; playing it as before", channels, format.sampleRate)
             } else {
                 input = format
@@ -116,7 +123,7 @@ class OmniphonyPcmSink(
                         .Builder()
                         .setSampleMimeType(MimeTypes.AUDIO_RAW)
                         .setPcmEncoding(C.ENCODING_PCM_FLOAT)
-                        .setChannelCount(OmniphonyNative.nativeChannelCount(handle))
+                        .setChannelCount(started.channelCount)
                         .setSampleRate(format.sampleRate)
                         .build()
                 super.configure(
@@ -135,10 +142,7 @@ class OmniphonyPcmSink(
     private fun start(
         format: Format,
         settings: OmniphonySettings,
-    ): Long {
-        val config = OmniphonyOutput.prepare(context, settings, format.channelCount)
-        return OmniphonyNative.nativeCreate(OmniphonyNative.bridgeFor(null), "pcm", format.sampleRate, config)
-    }
+    ): OmniphonySession? = OmniphonyAddon.open(context, "pcm", format.sampleRate, settings.yaml(format.channelCount))
 
     /**
      * The settings changed while a session renders: it starts again with them (the old settings again if they do not
@@ -150,13 +154,13 @@ class OmniphonyPcmSink(
     ) {
         val previous = sessionSettings
         sessionSettings = wanted
-        release(handle)
-        handle = start(format, wanted)
-        if (handle == 0L) {
+        release(session)
+        session = start(format, wanted)
+        if (session == null) {
             Timber.w("Omniphony: no PCM session with the new settings; back to the previous ones")
-            handle = start(format, previous)
+            session = start(format, previous)
         }
-        if (handle == 0L) {
+        if (session == null) {
             // Not even those: the audio plays as it was decoded, as when a session does not start at all
             input = null
             lastConfig?.let { configure(it) }
@@ -173,8 +177,9 @@ class OmniphonyPcmSink(
             format.pcmEncoding in ENCODINGS &&
             format.channelCount in 1..LABELS.size &&
             format.sampleRate > 0 &&
-            OmniphonyNative.isAvailable(context) &&
-            OmniphonyOutput.headphonesConnected(context)
+            !helperGaveUp &&
+            OmniphonyAddon.isAvailable(context) &&
+            OmniphonyOutput.playsOnHeadphones(context)
 
     override fun handleBuffer(
         buffer: ByteBuffer,
@@ -198,14 +203,30 @@ class OmniphonyPcmSink(
         }
         if (!buffer.hasRemaining()) return true
 
-        val staged = stage(buffer, format)
+        var current = checkNotNull(session)
+        var staged = stage(buffer, format)
         while (true) {
             output.clear()
-            val status =
-                OmniphonyNative.nativeProcess(handle, staged, 0, staged.limit(), presentationTimeUs, output, result)
+            val status = current.process(staged, 0, staged.limit(), presentationTimeUs, output, result)
             when {
                 status > 0 -> {
                     output = ByteBuffer.allocateDirect(output.capacity() * 2).order(ByteOrder.nativeOrder())
+                }
+
+                status < 0 && current.lost -> {
+                    if (!helperRestarted) {
+                        Timber.w("Omniphony: the add-on's helper ended; starting it again")
+                        helperRestarted = true
+                        restart(format, sessionSettings)
+                    } else {
+                        Timber.w("Omniphony: the add-on's helper ended again; playing the PCM as decoded")
+                        helperGaveUp = true
+                        lastConfig?.let { configure(it) }
+                    }
+                    if (input == null) return passOn(buffer, presentationTimeUs, encodedAccessUnitCount)
+                    // The new session starts its stream with the header
+                    current = checkNotNull(session)
+                    staged = stage(buffer, format)
                 }
 
                 status < 0 -> {
@@ -223,7 +244,7 @@ class OmniphonyPcmSink(
         val frames = result[0].toInt()
         if (frames > 0) {
             if (firstOutputUs == C.TIME_UNSET) {
-                val latency = OmniphonyNative.nativeLatencySamples(handle).takeIf { it <= format.sampleRate } ?: 0L
+                val latency = current.latencySamples().takeIf { it <= format.sampleRate } ?: 0L
                 firstOutputUs = result[1] - latency * MICROS_PER_SECOND / format.sampleRate
             }
             describe(frames, format.sampleRate)
@@ -304,7 +325,7 @@ class OmniphonyPcmSink(
         }
         framesSinceDescribed = frames.toLong()
         // The PCM bridge names no format ("unnamed"): the channels it was given say what plays
-        val now = OmniphonyNative.nativeDescribe(handle).replaceFirst(UNNAMED, layoutName(input?.channelCount ?: 0))
+        val now = session?.describe()?.replaceFirst(UNNAMED, layoutName(input?.channelCount ?: 0)) ?: return
         if (now != description) {
             description = now
             Timber.i("Omniphony: %s", now)
@@ -332,16 +353,16 @@ class OmniphonyPcmSink(
     override fun isEnded(): Boolean = pending == null && super.isEnded()
 
     override fun reset() {
-        release(handle)
-        handle = 0L
+        release(session)
+        session = null
         input = null
         passingOn = false
         super.reset()
     }
 
     override fun release() {
-        release(handle)
-        handle = 0L
+        release(session)
+        session = null
         input = null
         audioManager?.unregisterAudioDeviceCallback(deviceCallback)
         usbDirect?.removeDacListener(dacChanged)
@@ -349,7 +370,7 @@ class OmniphonyPcmSink(
     }
 
     private fun resetSession() {
-        OmniphonyNative.nativeReset(handle)
+        session?.reset()
         resetTimeline()
     }
 
@@ -360,8 +381,8 @@ class OmniphonyPcmSink(
         framesOut = 0L
     }
 
-    private fun release(session: Long) {
-        if (session != 0L) OmniphonyNative.nativeDestroy(session)
+    private fun release(session: OmniphonySession?) {
+        session?.close()
         description = null
         OmniphonyLive.describe(this, null)
     }

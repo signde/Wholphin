@@ -24,6 +24,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -33,13 +36,15 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Direct USB output: while a video plays and Omniphony's switch is on, the USB DAC is taken from Android and the player
- * plays to it through [UsbDirectOutputProvider], past Android's mixer, volume and resampler, at the source's own rate.
+ * Direct USB output: while a video plays and its switch (Direct USB output, off by default) is on, the USB DAC is taken
+ * from Android and the player plays to it through [UsbDirectOutputProvider], past Android's mixer, volume and
+ * resampler, at the source's own rate.
  *
- * Android then no longer sees the DAC (its other sounds play on HDMI), and its volume does not apply: the audio
- * reaches the DAC bit-perfect at full level, as a line out. Bluetooth and the rest keep Android's audio. The DAC goes
- * back to Android when the player closes. A DAC plugged in while the player is open, the first time or again, is taken
- * for it and the player's audio moves to it; unplugged, the player pauses.
+ * Android then no longer sees the DAC (its other sounds play on HDMI), and Android's volume does not apply. The DAC
+ * keeps its own volume and mute, never set here. The audio reaches it as decoded, 16-bit and 24-bit bit-perfect, unless
+ * the USB DAC volume control ([UsbDirectVolume]) is on and turned down. Bluetooth and the rest keep Android's audio.
+ * The DAC goes back to Android when the player closes. A DAC plugged in while the player is open, the first time or
+ * again, is taken for it and the player's audio moves to it; unplugged, the player pauses.
  */
 @Singleton
 class UsbDirect
@@ -75,10 +80,10 @@ class UsbDirect
         fun attachedDac(): UsbDevice? = usbManager?.deviceList?.values?.firstOrNull(UsbDac::isDac)
 
         /**
-         * Takes the DAC for the player when [enabled] (Omniphony's switch, in a build with the engine) and one is plugged in,
-         * asking for permission to use it the first time; otherwise hands back one it holds. Until one is held, a DAC
-         * plugged in while the player is open is taken then. Called before the player is built; returns the DAC held,
-         * if any.
+         * Takes the DAC for the player when [enabled] (Direct USB output's switch, in a build with the native USB
+         * library) and one is plugged in, asking for permission to use it the first time; otherwise hands back one it
+         * holds. Until one is held, a DAC plugged in while the player is open is taken then. Called before the player
+         * is built; returns the DAC held, if any.
          */
         suspend fun take(enabled: Boolean): UsbDac? =
             withContext(Dispatchers.Main) {
@@ -101,7 +106,7 @@ class UsbDirect
             }
             val connection = manager.openDevice(device) ?: return null
             // Android hears the DAC go away when it is claimed: that is not headphones being unplugged, so it counts
-            // as held from now (OmniphonyOutput.headphonesConnected).
+            // as held from now (OmniphonyOutput.playsOnHeadphones).
             holding = true
             val taken = withContext(Dispatchers.IO) { UsbDac.take(device, connection) }
             if (taken == null) {
@@ -110,7 +115,6 @@ class UsbDirect
             }
             dac = taken
             registerDetach()
-            applyVolume()
             dacListeners.forEach { it() }
             return taken
         }
@@ -174,15 +178,6 @@ class UsbDirect
 
         fun removeDacListener(listener: () -> Unit) {
             dacListeners -= listener
-        }
-
-        // Volume: none here. The DAC plays at its full level, set on the DAC itself (or on what it feeds).
-
-        /** Sets the DAC's own volume, if it has one, to its top (no higher than 0 dB, which would clip) and unmutes it. */
-        private fun applyVolume() {
-            val held = dac ?: return
-            val range = held.volumeRangeDb ?: return
-            held.setVolumeDb(minOf(range.endInclusive, 0f).coerceAtLeast(range.start))
         }
 
         // Loss of the DAC.
@@ -308,10 +303,17 @@ class UsbDirect
         }
 
         companion object {
+            private val heldState = MutableStateFlow(false)
+
+            /** Whether a DAC is held, as it changes (the player's menu shows the USB DAC volume then). */
+            val held: StateFlow<Boolean> = heldState.asStateFlow()
+
             /** Whether a DAC is held: it plays to headphones (Android, not seeing it, would say there are none). */
-            @Volatile
-            var holding = false
-                private set
+            var holding: Boolean
+                get() = heldState.value
+                private set(value) {
+                    heldState.value = value
+                }
 
             private const val MAX_CHANNELS = 8
             private const val LOSS_POLL_MS = 500L

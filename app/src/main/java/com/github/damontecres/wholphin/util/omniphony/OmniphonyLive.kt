@@ -28,7 +28,10 @@ object OmniphonyLive {
     private var renderer = WeakReference<OmniphonyAudioRenderer>(null)
     private var describer: Any? = null
 
-    /** A player was built, with Omniphony ([settings]) or without it (null: its libraries are not in the build). */
+    /**
+     * A player was built, with Omniphony ([settings]) or without it (null: the switch is off, or the add-on is not
+     * installed).
+     */
     fun playerBuilt(settings: OmniphonySettings?) {
         if (settings != null) this.settings = settings
         inPlayerFlow.value = settings != null
@@ -64,7 +67,7 @@ object OmniphonyLive {
     }
 
     /**
-     * The engine's description (nativeDescribe: "format, N objects, HRIR model, latency N samples") as the menu shows
+     * The engine's description (OmniphonySession.describe: "format, N objects, HRIR model, latency N samples") as the menu shows
      * it: the format and its objects. The head model has its own setting there, and the latency means nothing to a
      * viewer; the log keeps the whole line.
      */

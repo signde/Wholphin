@@ -60,15 +60,16 @@ import com.github.damontecres.wholphin.util.Mvc3dExtractorsFactory
 import com.github.damontecres.wholphin.util.Mvc3dVideoRenderer
 import com.github.damontecres.wholphin.util.NativeP7Track
 import com.github.damontecres.wholphin.util.WholphinDispatchers
+import com.github.damontecres.wholphin.util.omniphony.OmniphonyAddon
 import com.github.damontecres.wholphin.util.omniphony.OmniphonyAudioRenderer
 import com.github.damontecres.wholphin.util.omniphony.OmniphonyLive
-import com.github.damontecres.wholphin.util.omniphony.OmniphonyNative
 import com.github.damontecres.wholphin.util.omniphony.OmniphonyPcmSink
 import com.github.damontecres.wholphin.util.omniphony.OmniphonySettings
 import com.github.damontecres.wholphin.util.omniphony.OmniphonyTrackSelector
 import com.github.damontecres.wholphin.util.usb.UsbAudioNative
 import com.github.damontecres.wholphin.util.usb.UsbDirect
 import com.github.damontecres.wholphin.util.usb.UsbDirectOutputProvider
+import com.github.damontecres.wholphin.util.usb.UsbDirectVolume
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -160,20 +161,29 @@ class PlayerFactory
                             )
                         val mvc3d = Mvc3d.enabled(appPreferences.experimentalPreferences)
                         if (mvc3d) Mvc3d.uiDepthPx = appPreferences.experimentalPreferences.mvcUiDepth
-                        // Spatial audio on headphones: in the player whenever Omniphony's switch is on and its
-                        // libraries are in the build, so the player's menu turns it on and off as the video plays.
-                        // While it is off its renderer takes nothing and its PCM path passes everything on.
+                        // Spatial audio on headphones: in the player whenever Omniphony's switch is on and the
+                        // Omniphony add-on is installed, so the player's menu turns it on and off as the video plays.
+                        // While it is off its renderer takes nothing and its PCM path passes everything on. The
+                        // add-on's service is bound now, to be ready when a session opens.
                         val omniphony =
                             appPreferences.experimentalPreferences
                                 .get { OmniphonySettings.from(this).takeIf { omniphonyEnabled } }
-                                ?.takeIf { OmniphonyNative.isAvailable(context) }
+                                ?.takeIf { OmniphonyAddon.isAvailable(context) }
+                                ?.also { OmniphonyAddon.connect(context) }
                         OmniphonyLive.playerBuilt(omniphony)
-                        // Direct USB output, with Omniphony's switch: a USB DAC plugged in, now or while the video
-                        // plays, is taken from Android for this player (UsbDirect)
+                        // Direct USB output, with its own switch (off by default, apart from Omniphony's): a USB DAC
+                        // plugged in, now or while the video plays, is taken from Android for this player (UsbDirect)
                         val usbDirectOn =
-                            appPreferences.experimentalPreferences.get { omniphonyEnabled } == true &&
+                            appPreferences.experimentalPreferences.get { this.usbDirect } == true &&
                                 UsbAudioNative.isAvailable
                         usbDirect.take(usbDirectOn)
+                        // Its volume control, off by default: the audio then goes to the DAC as decoded
+                        UsbDirectVolume.configure(
+                            enabled =
+                                usbDirectOn &&
+                                    appPreferences.experimentalPreferences.get { usbDirectVolumeControl } == true,
+                            db = appPreferences.experimentalPreferences.usbDirectVolumeDb,
+                        )
                         Timber.v(
                             "extensions=%s, assPlaybackMode=%s, convertDolbyVisionProfile7=%s, mvc3d=%s, omniphony=%s",
                             extensions,
@@ -398,7 +408,7 @@ class WholphinRenderersFactory(
     private val nativeP7Track: MutableStateFlow<NativeP7Track?> = MutableStateFlow(null),
     private val mvc3d: Boolean = false,
     /**
-     * Omniphony spatial audio on headphones, when its libraries are in the build; it renders with [OmniphonyLive]'s
+     * Omniphony spatial audio on headphones, when the Omniphony add-on is installed; it renders with [OmniphonyLive]'s
      * settings, while they turn it on.
      */
     private val omniphony: Boolean = false,

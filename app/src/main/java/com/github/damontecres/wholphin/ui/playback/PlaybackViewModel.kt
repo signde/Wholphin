@@ -90,6 +90,7 @@ import com.github.damontecres.wholphin.util.omniphony.OmniphonySettings
 import com.github.damontecres.wholphin.util.profile.Codec
 import com.github.damontecres.wholphin.util.subtitleMimeTypes
 import com.github.damontecres.wholphin.util.supportItemKinds
+import com.github.damontecres.wholphin.util.usb.UsbDirectVolume
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -1534,6 +1535,16 @@ class PlaybackViewModel
                         val preferences = userPreferencesService.getCurrent().appPreferences
                         OmniphonyLive.change(OmniphonySettings.from(preferences.experimentalPreferences))
                     }
+            }
+        }
+
+        /** Direct USB output's volume changed in the player's menu: kept, and applied to what plays at once. */
+        fun changeUsbDacVolume(transform: (AppPreferences) -> AppPreferences) {
+            viewModelScope.launch(ExceptionHandler()) {
+                userPreferencesService.update(transform)
+                val preferences = userPreferencesService.getCurrent().appPreferences
+                val db = preferences.experimentalPreferences.usbDirectVolumeDb
+                UsbDirectVolume.setDb(db)
             }
         }
 

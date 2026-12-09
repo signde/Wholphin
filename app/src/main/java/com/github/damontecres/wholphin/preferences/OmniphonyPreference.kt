@@ -40,8 +40,9 @@ object OmniphonyPreference {
     private val DEFAULT = OmniphonySettings.DEFAULT
 
     /**
-     * The switch for all of it, in the experimental settings: Omniphony, its settings and the player menu's, and direct
-     * USB output to a USB DAC plugged in (UsbDirect). Off, the app is as without them; turned on, spatial audio is on.
+     * The switch for all of it, in the experimental settings: Omniphony, its settings and the player menu's. Off, the
+     * app is as without them; turned on, spatial audio is on. Direct USB output has a switch of its own
+     * (ExperimentalPreference.DirectUsbOutput).
      */
     val Enabled =
         AppSwitchPreference<AppPreferences>(

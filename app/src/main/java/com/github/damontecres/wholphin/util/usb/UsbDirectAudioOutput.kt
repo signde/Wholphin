@@ -14,8 +14,10 @@ import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * A media3 [AudioOutput] that plays to a USB DAC directly (a stream started by [UsbDac.start]): PCM goes from the
- * player to the DAC with no Android mixer, volume or resampler between. 16-bit and 24-bit audio reaches the DAC
- * bit for bit at full volume, as a line out: no volume is applied here.
+ * player to the DAC with no Android mixer, volume or resampler between. With the USB DAC volume control off (the
+ * default) no volume is applied: 16-bit and 24-bit audio reaches the DAC bit for bit, as decoded. On, the volume is the
+ * player's (its ducking included) times the control's ([UsbDirectVolume]). The DAC's own volume and mute are left as
+ * they are.
  */
 @Suppress("TooManyFunctions") // AudioOutput's
 class UsbDirectAudioOutput(
@@ -32,6 +34,15 @@ class UsbDirectAudioOutput(
     private var released = false
 
     private var scratch: ByteBuffer? = null
+
+    @Volatile
+    private var playerVolume = 1f
+    private val volumeChanged: () -> Unit = { applyGain() }
+
+    init {
+        UsbDirectVolume.addListener(volumeChanged)
+        applyGain()
+    }
 
     override fun play() {
         playing = true
@@ -92,6 +103,7 @@ class UsbDirectAudioOutput(
     }
 
     override fun release() {
+        UsbDirectVolume.removeListener(volumeChanged)
         synchronized(lock) {
             if (released) return
             released = true
@@ -104,8 +116,17 @@ class UsbDirectAudioOutput(
     /** The errno that stopped the stream, or 0 (also once released). Safe from any thread. */
     val errorCode: Int get() = synchronized(lock) { if (released) 0 else UsbAudioNative.nativeError(handle) }
 
-    /** Line out: the player's volume, and its ducking under notifications, are not applied. */
-    override fun setVolume(volume: Float) = Unit
+    /** The player's volume, and its ducking: applied only with the USB DAC volume control on ([UsbDirectVolume.gain]). */
+    override fun setVolume(volume: Float) {
+        playerVolume = volume
+        applyGain()
+    }
+
+    /** A gain of exactly 1 (the control off, or everything at full) the native stream passes bit for bit. */
+    private fun applyGain() {
+        val gain = UsbDirectVolume.gain(playerVolume)
+        synchronized(lock) { if (!released) UsbAudioNative.nativeSetGain(handle, gain) }
+    }
 
     override fun getPositionUs(): Long {
         val frames = UsbAudioNative.nativePlayedFrames(handle)

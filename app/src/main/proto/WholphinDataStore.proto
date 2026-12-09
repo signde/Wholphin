@@ -258,8 +258,15 @@ message ExperimentalPreferences {
   int32 mvc_ui_depth = 8;
   // Unset until first changed: its defaults are not proto3's zeros (see OmniphonySettings)
   OmniphonyPreferences omniphony = 9;
-  // Omniphony, its settings and the player menu's, and direct USB output to a USB DAC: off, the app is as without them
+  // Omniphony, its settings and the player menu's: off, the app is as without them
   bool omniphony_enabled = 10;
+  // Direct USB output: while a video plays, a USB DAC is taken from Android and played to directly. Off by default
+  bool usb_direct = 11;
+  // Direct USB output's volume control: a digital volume in the player's menu, for a DAC without a volume control of
+  // its own. Off by default: the audio goes to the DAC at full, as decoded
+  bool usb_direct_volume_control = 12;
+  // That volume, in dB down from full (0, the default, is full)
+  int32 usb_direct_volume_db = 13;
 }
 
 enum OmniphonyResponse {

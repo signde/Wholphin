@@ -9,12 +9,11 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbInterface
 import timber.log.Timber
 import kotlin.math.ceil
-import kotlin.math.roundToInt
 
 /**
  * A USB DAC taken from Android: its control and playback interfaces are claimed (which detaches Android's driver, so
- * Android stops using it) until [close]. Streams start on it with [start]; its hardware volume, if it has one, is set
- * with [setVolumeDb].
+ * Android stops using it) until [close]. Streams start on it with [start]. Its own volume and mute are left as they
+ * are: only read ([volumeDb], [muted]), for the log.
  */
 class UsbDac private constructor(
     val device: UsbDevice,
@@ -113,17 +112,16 @@ class UsbDac private constructor(
         return handle.takeIf { it != 0L }
     }
 
-    /** Sets the hardware volume, in dB within [volumeRangeDb], and unmutes; false without a volume control. */
-    fun setVolumeDb(db: Float): Boolean {
-        val terminal = playbackTerminal() ?: return false
-        val control = description.volumes[terminal] ?: return false
-        val value = (db * DB_UNIT).roundToInt().coerceIn(Short.MIN_VALUE + 1, Short.MAX_VALUE.toInt())
-        val bytes = byteArrayOf(value.toByte(), (value shr 8).toByte())
-        val ok = control.channels.all { channel -> setCur(VOLUME_CONTROL, channel, control.unitId, bytes) }
-        description.mutes[terminal]?.let { mute ->
-            for (channel in mute.channels) setCur(MUTE_CONTROL, channel, mute.unitId, byteArrayOf(0))
-        }
-        return ok
+    /** The DAC's own volume now, in dB, when it has a volume control. Only read: the DAC keeps it. */
+    fun volumeDb(): Float? {
+        val control = playbackTerminal()?.let { description.volumes[it] } ?: return null
+        return getCur(VOLUME_CONTROL, control.channels.first(), control.unitId, 2)?.let { s16(it, 0) / DB_UNIT }
+    }
+
+    /** Whether the DAC is muted, when it has a mute control. Only read: the DAC keeps it. */
+    fun muted(): Boolean? {
+        val control = playbackTerminal()?.let { description.mutes[it] } ?: return null
+        return getCur(MUTE_CONTROL, control.channels.first(), control.unitId, 1)?.let { it[0].toInt() != 0 }
     }
 
     /** Hands the DAC back to Android. */
@@ -235,12 +233,17 @@ class UsbDac private constructor(
         return if (read == 2) s16(buffer, 0) else null
     }
 
-    private fun setCur(
+    /** A control's current value: [size] bytes, or null when the DAC does not answer. */
+    private fun getCur(
         control: Int,
         channel: Int,
         unit: Int,
-        bytes: ByteArray,
-    ): Boolean = request(UsbConstants.USB_DIR_OUT, REQUEST_CUR, control, channel, unit, bytes) == bytes.size
+        size: Int,
+    ): ByteArray? {
+        val buffer = ByteArray(size)
+        val code = if (description.uacVersion == 2) REQUEST_CUR else UAC1_GET_CUR
+        return buffer.takeIf { request(UsbConstants.USB_DIR_IN, code, control, channel, unit, buffer) == size }
+    }
 
     companion object {
         private const val SPEED_HIGH = 3
@@ -254,6 +257,7 @@ class UsbDac private constructor(
         private const val RECIPIENT_ENDPOINT = 0x02
         private const val REQUEST_CUR = 0x01
         private const val REQUEST_RANGE = 0x02
+        private const val UAC1_GET_CUR = 0x81
         private const val UAC1_GET_MIN = 0x82
         private const val UAC1_GET_MAX = 0x83
         private const val SAMPLING_FREQ_CONTROL = 0x01
@@ -294,13 +298,19 @@ class UsbDac private constructor(
                     "alt ${it.alternateSetting} ${it.channels} ch ${it.bitResolution} bit"
                 }
             Timber.i(
-                "USB DAC: took %s (UAC %d, %s speed): %s; rates %s; volume %s dB",
+                "USB DAC: took %s (UAC %d, %s speed): %s; rates %s; its volume %s dB (range %s), %s, kept",
                 dac.name,
                 description.uacVersion,
                 if (dac.highSpeed) "high" else "full",
                 alternates,
                 dac.sampleRates,
+                dac.volumeDb() ?: "-",
                 dac.volumeRangeDb ?: "none",
+                when (dac.muted()) {
+                    true -> "muted"
+                    false -> "not muted"
+                    null -> "no mute control"
+                },
             )
             return dac
         }
