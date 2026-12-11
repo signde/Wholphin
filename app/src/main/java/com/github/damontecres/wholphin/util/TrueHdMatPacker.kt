@@ -1,13 +1,15 @@
 /*
  *  Copyright (C) 2024 Team Kodi
+ *  Copyright (C) 2010-2018 Team Kodi
  *  Copyright (C) 2010-2021 Hendrik Leppkes
  *
  *  SPDX-License-Identifier: GPL-2.0-or-later
  *
  *  A Kotlin port of Kodi's TrueHD MAT packer (xbmc/cores/AudioEngine/Utils/PackerMAT.cpp, Kodi Piers,
  *  including the seamless-branch handling of xbmc/xbmc pull request 28541) and of the TrueHD case of
- *  CAEPackIEC61937. The seamless-branch handling (output-timing discontinuity detection and padding
- *  carry-forward) is derived from the TrueHD MAT packer in LAV Filters by Hendrik Leppkes (Nevcairiel),
+ *  CAEPackIEC61937 (xbmc/cores/AudioEngine/Utils/AEPackIEC61937.cpp, Copyright (C) 2010-2018 Team Kodi).
+ *  The seamless-branch handling (output-timing discontinuity detection and padding carry-forward) is
+ *  derived from the TrueHD MAT packer in LAV Filters by Hendrik Leppkes (Nevcairiel),
  *  decoder/LAVAudio/BitstreamMAT.cpp.
  */
 
