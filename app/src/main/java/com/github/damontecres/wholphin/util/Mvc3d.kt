@@ -671,7 +671,8 @@ private class MvcSniffingExtractor(
  */
 class Mvc3dVideoRenderer(
     builder: MediaCodecVideoRenderer.Builder,
-) : MediaCodecVideoRenderer(builder) {
+    nativeFel: Boolean,
+) : FireTvVideoRenderer(builder, nativeFel) {
     override fun supportsFormat(
         mediaCodecSelector: MediaCodecSelector,
         format: Format,

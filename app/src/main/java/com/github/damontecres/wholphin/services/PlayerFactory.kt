@@ -52,6 +52,7 @@ import com.github.damontecres.wholphin.util.DtsHdFrameCountAudioSink
 import com.github.damontecres.wholphin.util.FireTvFel
 import com.github.damontecres.wholphin.util.FireTvFelAnalyticsListener
 import com.github.damontecres.wholphin.util.FireTvFelCodecAdapterFactory
+import com.github.damontecres.wholphin.util.FireTvVideoRenderer
 import com.github.damontecres.wholphin.util.HdmiReconnectAudioSink
 import com.github.damontecres.wholphin.util.Hdr10PlusMaskingFilter
 import com.github.damontecres.wholphin.util.Mvc3d
@@ -428,8 +429,9 @@ class WholphinRenderersFactory(
                 if (preferDolbyVisionOverHdr10Plus) add(Hdr10PlusMaskingFilter())
             }
         // FEL pairing is committed only after the BL has actually entered MediaCodec.
+        val nativeFel = FireTvFel.available()
         val baseVideoFactory =
-            if (FireTvFel.available()) SynchronousMediaCodecAdapter.Factory() else codecAdapterFactory
+            if (nativeFel) SynchronousMediaCodecAdapter.Factory() else codecAdapterFactory
         val videoCodecAdapterFactory =
             if (bitstreamFilters.isNotEmpty()) {
                 BitstreamFilteringCodecAdapterFactory(baseVideoFactory, bitstreamFilters)
@@ -457,7 +459,13 @@ class WholphinRenderersFactory(
                     false,
                 )
         }
-        out.add(if (mvc3d) Mvc3dVideoRenderer(videoRendererBuilder) else videoRendererBuilder.build())
+        out.add(
+            when {
+                mvc3d -> Mvc3dVideoRenderer(videoRendererBuilder, nativeFel)
+                nativeFel -> FireTvVideoRenderer(videoRendererBuilder, nativeFel)
+                else -> videoRendererBuilder.build()
+            },
+        )
 
         if (extensionRendererMode == EXTENSION_RENDERER_MODE_OFF) {
             return
