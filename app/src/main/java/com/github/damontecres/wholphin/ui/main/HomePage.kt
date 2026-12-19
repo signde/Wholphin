@@ -70,6 +70,7 @@ import com.github.damontecres.wholphin.ui.components.FocusableItemRow
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.LibraryMediaDetails
 import com.github.damontecres.wholphin.ui.components.LoadingPage
+import com.github.damontecres.wholphin.ui.components.LocalTabsInHeader
 import com.github.damontecres.wholphin.ui.components.QuickDetails
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
 import com.github.damontecres.wholphin.ui.components.rememberLogoUrl
@@ -302,12 +303,9 @@ fun HomePageContent(
             modifier =
                 Modifier
                     .padding(
-                        if (mediaIcons) {
-                            // Use the spare header space for badges without cropping the poster row.
-                            PaddingValues(top = HeaderUtils.topPadding, bottom = 8.dp, start = HeaderUtils.startPadding)
-                        } else {
-                            HeaderUtils.padding
-                        },
+                        top = if (LocalTabsInHeader.current) 0.dp else HeaderUtils.topPadding,
+                        bottom = if (mediaIcons) 8.dp else HeaderUtils.bottomPadding,
+                        start = HeaderUtils.startPadding,
                     ).height(HeaderUtils.height + if (mediaIcons) 10.dp else 0.dp),
         )
     },

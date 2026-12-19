@@ -50,7 +50,7 @@ fun CollectionFolderTv(
     val tabs =
         remember {
             listOf(
-                TabDetails(R.string.recommended),
+                TabDetails(R.string.recommended, useHeaderSpace = true),
                 TabDetails(R.string.library),
                 TabDetails(R.string.genres),
                 TabDetails(R.string.studios),

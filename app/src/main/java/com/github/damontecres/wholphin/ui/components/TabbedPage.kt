@@ -10,10 +10,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -99,15 +102,19 @@ class TabViewModel
         }
     }
 
+val LocalTabsInHeader = compositionLocalOf { false }
+
 data class TabDetails(
     val title: StringProvider,
     val tabFocusRequester: FocusRequester = FocusRequester(),
     val contentFocusRequester: FocusRequester = FocusRequester(),
     val bringIntoViewRequester: BringIntoViewRequester = BringIntoViewRequester(),
+    val useHeaderSpace: Boolean = false,
 ) {
     constructor(
         @StringRes stringResId: Int,
-    ) : this(ResStringProvider(stringResId))
+        useHeaderSpace: Boolean = false,
+    ) : this(ResStringProvider(stringResId), useHeaderSpace = useHeaderSpace)
 }
 
 const val UNSET = -1234
@@ -164,23 +171,32 @@ fun TabbedPage(
     Column(
         modifier = modifier,
     ) {
-        AnimatedVisibility(
-            showTabs,
-            enter = expandVertically(),
-            exit = shrinkVertically(),
-        ) {
-            TabRow(
-                selectedTabIndex = selectedTabIndex,
-                modifier =
-                    Modifier
-                        .padding(top = 16.dp, bottom = 16.dp, end = endPadding),
-                tabs = tabs,
-                onClick = updateSelectedTabIndex,
-            )
+        val tabsInHeader = tabs.getOrNull(selectedTabIndex)?.useHeaderSpace == true
+        // Keep the logo anchored when focus leaves the first row and the tabs collapse.
+        Column(modifier = if (tabsInHeader) Modifier.heightIn(min = HeaderUtils.topPadding) else Modifier) {
+            AnimatedVisibility(
+                showTabs,
+                enter = expandVertically(),
+                exit = shrinkVertically(),
+            ) {
+                TabRow(
+                    selectedTabIndex = selectedTabIndex,
+                    modifier =
+                        Modifier.padding(
+                            top = 16.dp,
+                            bottom = if (tabsInHeader) 7.dp else 16.dp,
+                            end = endPadding,
+                        ),
+                    tabs = tabs,
+                    onClick = updateSelectedTabIndex,
+                )
+            }
         }
         selectedTabIndex.let { tabIndex ->
             if (tabIndex in tabs.indices) {
-                tabContent.invoke(tabIndex, tabs[tabIndex])
+                CompositionLocalProvider(LocalTabsInHeader provides tabsInHeader) {
+                    tabContent.invoke(tabIndex, tabs[tabIndex])
+                }
             } else {
                 DelayedLoadingPage(focusEnabled = false)
             }
