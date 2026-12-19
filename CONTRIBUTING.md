@@ -1,6 +1,19 @@
-# Contributing to Wholphin
+# Contributing to Wholphin FEL
 
-We appreciate your interest in contributing to Wholphin!
+## Before opening a pull request
+
+We only accept changes specific to Wholphin FEL. These include fixes for
+Profile 7 playback, HDMI audio handling on supported devices, and features
+this fork adds to Wholphin.
+
+Please send general Wholphin fixes to [upstream Wholphin](https://github.com/damontecres/Wholphin).
+If you're unsure where a change belongs, ask in an issue first.
+
+We may close bulk submissions and unverified findings from automated scans
+without review. If a tool flags a bug, verify it yourself and explain how it
+affects this fork. Include steps to reproduce it or a regression test that
+fails before your fix and passes afterward. Tell us what you tested and
+where, including the device and firmware for hardware tests.
 
 ## Code of Conduct
 
@@ -24,9 +37,8 @@ Please be thoughtful when contributing code and consider the long term maintenan
 
 See the [developer's guide](./DEVELOPMENT.md) for more information.
 
-
 #### Policy for AI or LLMs
 
-Wholphin has adopted the [Jellyfin LLM/"AI" Development Policy](https://jellyfin.org/docs/general/contributing/llm-policies/). AI/LLM assisted code contributions are permitted under the policy, but the author must undertand and be able to explain the code changes in their own words.
+Wholphin has adopted the [Jellyfin LLM/"AI" Development Policy](https://jellyfin.org/docs/general/contributing/llm-policies/). AI/LLM assisted code contributions are permitted under the policy, but the author must understand and be able to explain the code changes in their own words.
 
-At a minimum, you must disclose the usage any of AI/LLM assistance and you must write the pull request description _without_ AI assistance.
+At a minimum, you must disclose any use of AI/LLM assistance.

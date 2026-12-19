@@ -1,4 +1,9 @@
-<!-- By submitting this pull request, you acknowledge that you have read the [contributing guide](https://github.com/damontecres/Wholphin/blob/main/CONTRIBUTING.md, including the AI/LLM policy, and [developer's guide](https://github.com/damontecres/Wholphin/blob/main/DEVELOPMENT.md) -->
+<!-- Wholphin FEL only. Send general fixes to https://github.com/damontecres/Wholphin.
+We may close bulk submissions and unverified automated findings without review.
+Read https://github.com/signde/Wholphin/blob/main/CONTRIBUTING.md and https://github.com/signde/Wholphin/blob/main/DEVELOPMENT.md before submitting. -->
+
+## Scope
+<!-- Which Wholphin FEL feature or device-specific change does this PR address? -->
 
 ## Description
 <!-- Describe the changes in detail -->
@@ -8,7 +13,7 @@
 <!-- If fixing a bug, reference the bug issue here, or describe the bug, including steps to reproduce -->
 
 ### Testing
-<!-- Describe how this change was tested and on what device(s) -->
+<!-- What did you test? For bugs, include reproduction steps or a failing regression test, and the results before and after your fix. For hardware tests, include the device and firmware. -->
 
 ## Screenshots
 <!-- Please include screenshots if the PR alters any UI elements -->
