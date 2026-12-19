@@ -17,21 +17,23 @@ object SearchRelevance {
         type: BaseItemKind,
         query: String,
     ): Int {
-        val name = name?.lowercase(Locale.getDefault()) ?: return Int.MAX_VALUE
+        val originalName = name ?: return Int.MAX_VALUE
+        val lowerName = originalName.lowercase(Locale.getDefault())
         val q = query.lowercase(Locale.getDefault())
 
         REGEX_PATTERN.find(query)?.let { match ->
             val pattern = match.groupValues[1]
             val caseInsensitive = match.groupValues[2] == "i"
-            return regexScore(name, pattern, caseInsensitive) + typeBonus(type)
+            // The pattern keeps the query's case, so match it against the name as it is
+            return regexScore(originalName, pattern, caseInsensitive) + typeBonus(type)
         }
 
         return when {
-            name == q -> 0
-            name.startsWith(q) -> 100
-            name.contains(" $q") -> 200
-            name.contains(q) -> 300
-            else -> fuzzyScore(name, q)
+            lowerName == q -> 0
+            lowerName.startsWith(q) -> 100
+            lowerName.contains(" $q") -> 200
+            lowerName.contains(q) -> 300
+            else -> fuzzyScore(lowerName, q)
         } + typeBonus(type)
     }
 
