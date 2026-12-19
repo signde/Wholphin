@@ -312,7 +312,7 @@ object GetPersonsHandler : RequestHandler<GetPersonsRequest> {
         enableTotalRecordCount: Boolean,
     ): GetPersonsRequest =
         request.copy(
-//                startIndex = startIndex,
+            startIndex = startIndex,
             limit = limit,
         )
 
