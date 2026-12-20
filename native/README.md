@@ -19,6 +19,14 @@ pairing cannot precede BL submission. Jellyfin can still transcode a file for
 other reasons, such as unsupported audio or a codec level outside its device
 profile; check the server's playback decision.
 
+## Decoder startup
+
+When the Cube 3 FEL interface is available, `FireTvVideoRenderer` asks Media3
+to wait for the display surface before starting
+`OMX.amlogic.dolby-vision.dvhe.decoder`. Switching from a placeholder surface
+could stall the decoder before the first frame ([#7](https://github.com/signde/Wholphin/issues/7)).
+The MVC renderer inherits the same rule. Other decoders keep Media3’s defaults.
+
 ## Credits
 
 `dvfelplay/` is copied from the Fire TV adaptation of djnice's VLC FEL work:
@@ -63,6 +71,12 @@ performance has not been validated.
 
 ## Release build
 
+Gradle derives the version name from the nearest `v*` tag and the version
+code from the number of `v*` and `p*` tags. Use a checkout with the full tag
+history. For v1.1.2-fel.6, verify version code **71** and the asset name
+`Wholphin-FEL-v1.1.2-fel.6-armeabi-v7a.apk` before publishing. The updater
+matches the release tag and ABI in the filename.
+
 Build the native libraries before the release APK; Gradle packages their
 gitignored output but does not build them:
 
@@ -77,6 +91,19 @@ Add `scripts/build-firetv-audio.sh` (below) for the FFmpeg audio extension.
 universal APK) lacks `lib/armeabi-v7a/libwholphinmvc3d.so`, the Blu-ray 3D
 library (`native/mvc3d/README.md`).
 
+## HDMI audio on Cube 3
+
+The optional **Pack TrueHD in the app** setting uses `TrueHdMatPacker` to
+assemble MAT frames and `TrueHdIecOutputProvider` to send them in IEC 61937
+bursts. It defaults to off. Offloaded and tunneled tracks keep the system
+path. The implementation follows [Kodi’s seamless branching changes](https://github.com/xbmc/xbmc/pull/28541).
+To compare the packer against Kodi, set `TRUEHD_MAT_REFERENCE_DIR` to a
+directory of matching `.thd` and `.kodi.iec` files with the same base names.
+
+`DtsHdFrameCountAudioSink` adjusts Media3’s frame count when the DTS-HD
+stream rate is a higher integer multiple of its core rate. It leaves the
+encoded audio untouched. An unrecognized core header keeps the original count.
+
 ## Local audio decoding and library labels
 
 Run `scripts/build-firetv-audio.sh` before building the app to include Media3’s
@@ -86,6 +113,11 @@ Make, Python, and Git. Set `JAVA_HOME`, `ANDROID_HOME`, and `ANDROID_NDK_HOME`
 first. The extension decodes TrueHD, DTS, AC3/EAC3, and the other codecs supported
 by upstream Wholphin’s audio extension. Upstream copyrights and licenses are
 retained.
+
+When the FFmpeg extension is enabled and reports FLAC support,
+`LosslessFlacCodecSelector` skips the Cube’s 16-bit Android FLAC decoder.
+Media3 can then use floating-point PCM when the audio sink supports it.
+This also applies when the extension is configured as a fallback.
 
 TrueHD passthrough depends on the connected audio system’s capabilities. After a
 refresh-rate change, the player waits for HDMI audio to reconnect before choosing

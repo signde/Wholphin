@@ -4,7 +4,21 @@ Experimental fork of [Wholphin](https://github.com/damontecres/Wholphin), an
 open-source Jellyfin client for Android TV. This fork adds native Dolby Vision
 Profile 7 FEL and MEL playback on Fire TV Cube 3 using the Fire TV AV Magisk module.
 
-## What’s added
+## What’s new in v1.1.2-fel.6
+
+- An optional TrueHD packer helps prevent dropouts where scenes join on
+  seamless branching discs. [See how to enable it](#truehd-seamless-branching).
+- Wholphin corrects the playback clock for 96 and 192 kHz DTS-HD tracks and
+  uses FFmpeg for FLAC to avoid losing precision in the Cube’s Android decoder.
+- Music playback supports more lossless, high-resolution and multichannel
+  tracks. **Play All** follows the same playback rules as individual songs.
+- The Dolby Vision decoder waits for the display surface before starting.
+  This fixes a [startup stall](https://github.com/signde/Wholphin/issues/7)
+  that could leave a Profile 7 video spinning until the app retried with transcoding.
+- The **Recommended** tabs in Movies and TV Shows leave more room for artwork
+  and keep the title in place when the tabs disappear.
+
+## Playback features
 
 - Hardware Profile 7 FEL processing through ExoPlayer, with separate base-layer
   and enhancement-layer decoding. FEL and MEL keep their original Profile 7 metadata.
@@ -52,15 +66,48 @@ for this feature.
 5. For FEL/MEL library labels, install the optional HDR Metadata plugin and refresh
    metadata for the titles you want labeled.
 
-The app uses `com.github.damontecres.wholphin.fel`, so it can coexist with stock
-Wholphin. Future signed releases can install over this release. An earlier debug
-build with the same package uses a different key: back up its settings and
-uninstall it before installing the signed APK. If your installed version is v1.1.2-fel.4 or earlier, sideload the next APK once.
-Builds with the updater check this fork’s Cube releases when the app opens and
-show a message when an update is available. Open Settings to review and install
-it. Fire OS may ask you to allow Wholphin FEL to install apps the first time.
-You can turn off automatic checks in Settings. The separate S928X test builds
-have their own release tags.
+Wholphin FEL uses `com.github.damontecres.wholphin.fel` and can coexist with
+stock Wholphin. Install a signed update over an earlier public release to keep
+your settings. If you installed a debug build signed with a different key,
+back up your settings before uninstalling it.
+
+### Updates
+
+Starting with v1.1.2-fel.5, Wholphin FEL checks this fork’s Cube releases,
+including prereleases, when the app opens. Open **Settings** to review and
+install an update or turn off automatic checks. Fire OS may ask you to allow
+Wholphin FEL to install apps. If it returns you to Settings after you grant
+permission, select **Download & Update** again. Separate S928X builds use
+their own tags. On v1.1.2-fel.4 or earlier, sideload the signed APK once.
+
+## TrueHD seamless branching
+
+Some Blu-ray remuxes have brief TrueHD dropouts where alternate scenes join.
+If you hear them in ExoPlayer, try **Pack TrueHD in the app**. This option is
+**off by default** and affects Wholphin FEL only.
+
+1. Enable TrueHD passthrough on a compatible HDMI audio system.
+2. In **Settings → Advanced Settings**, find **More** and turn on
+   **Experimental settings**.
+3. Open **Experimental settings**, turn on **Pack TrueHD in the app** and
+   restart playback.
+
+Wholphin packages the TrueHD stream for HDMI using Kodi’s approach. Atmos
+metadata stays in the bitstream. If Fire OS refuses the IEC 61937 audio
+track, Wholphin falls back to the system packer. Turn the option off to
+return to the usual Fire OS behavior.
+
+## Music and FLAC
+
+Wholphin requests direct playback for supported music formats. When Jellyfin
+needs to convert a song, Wholphin requests FLAC if the estimated bitrate
+fits your limit, or AAC otherwise. The stereo downmix and AC-3 preferences
+also apply. **Use AC3 for surround sound audio** leaves stereo songs alone.
+
+On Cube 3, Wholphin uses FFmpeg for both 16-bit and 24-bit FLAC when available.
+The built-in Android decoder discards the lowest eight bits of 24-bit samples.
+For movies, selecting **Never use FFmpeg decoders** keeps the Android decoder.
+The final PCM format depends on the audio output path and connected equipment.
 
 ## Limitations
 
@@ -82,6 +129,12 @@ Thanks to [damontecres and the Wholphin contributors](https://github.com/damonte
 for the client, and [djnice](https://github.com/djnice/vlc-fel-android) for the
 Android FEL work adapted for Cube 3. This fork also uses quietvoid’s libdovi and
 Media3’s FFmpeg audio extension. The media-flag artwork is from signde’s Kodi addon.
+
+Thanks to [en6ads](https://github.com/en6ads) for the TrueHD packer, music
+playback improvements, DTS-HD timing correction and FLAC decoder selection.
+The packer builds on work by Team Kodi, [SamuriHL](https://github.com/xbmc/xbmc/pull/28541)
+and Hendrik Leppkes (LAV Filters). Thanks to dav-hofmann for helping diagnose
+and test the Dolby Vision startup fix.
 
 See [native/README.md](native/README.md) for the playback implementation, dependency
 licenses, build instructions, and tests.
