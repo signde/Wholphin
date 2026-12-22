@@ -162,7 +162,7 @@ configure<ApplicationExtension> {
             dimension = "version"
             manifestPlaceholders += mapOf(featureLeanback to true)
             setFeatureFlag(featureUpdate, true)
-            setFeatureFlag(featureDiscover, false)
+            setFeatureFlag(featureDiscover, true)
         }
     }
     compileOptions {
