@@ -4,7 +4,21 @@ Experimental fork of [Wholphin](https://github.com/damontecres/Wholphin), an
 open-source Jellyfin client for Android TV. This fork adds native Dolby Vision
 Profile 7 FEL and MEL playback on Fire TV Cube 3 using the Fire TV AV Magisk module.
 
-## What’s new in v1.1.2-fel.6
+## What’s new in v1.1.2-fel.7
+
+- ExoPlayer supports the [optional 4K chroma corrections](#4k-chroma-settings) on Cube 3. Thanks to [en6ads](https://github.com/signde/firetv-passthrough/issues/11) for the research and test patterns.
+- [h1srf](https://github.com/signde/Wholphin/pull/15) enabled Seerr integration in the Fire TV build. Open **Settings → More → Seerr integration** to connect, or use the login supplied by the Wholphin server plugin. Once connected, you can browse Discover and request movies and shows.
+
+## 4K chroma settings
+
+On a Cube 3 with [Fire TV AV v0.2.11 or later](https://github.com/signde/firetv-passthrough#4k-chroma-settings), open **Picture filters**, enable the options you want and reboot the Cube. Both are off by default.
+
+- **Vertical chroma position** follows the placement specified in the video, including the enhancement layer during Dolby Vision FEL playback.
+- **Bypass deinterlacing for 4K** preserves fine color detail in progressive SDR and HDR10. It also skips the deinterlacer’s noise reduction and deblocking. Dolby Vision already bypasses this stage.
+
+These options apply to compatible, unencrypted 4K AVC and HEVC video. Playback continues normally if the module doesn’t provide the chroma helper.
+
+## Changes in v1.1.2-fel.6
 
 - An optional TrueHD packer helps prevent dropouts where scenes join on
   seamless branching discs. [See how to enable it](#truehd-seamless-branching).

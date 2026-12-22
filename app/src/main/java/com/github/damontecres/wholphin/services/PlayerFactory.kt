@@ -51,6 +51,7 @@ import com.github.damontecres.wholphin.util.DolbyVisionProfile7Conversion
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7ExtractorsFactory
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7Filter
 import com.github.damontecres.wholphin.util.DtsHdFrameCountAudioSink
+import com.github.damontecres.wholphin.util.FireTvChroma
 import com.github.damontecres.wholphin.util.FireTvFel
 import com.github.damontecres.wholphin.util.FireTvFelAnalyticsListener
 import com.github.damontecres.wholphin.util.FireTvFelCodecAdapterFactory
@@ -473,7 +474,7 @@ class WholphinRenderersFactory(
             MediaCodecVideoRenderer
                 .Builder(context)
                 .setCodecAdapterFactory(
-                    FireTvFelCodecAdapterFactory(videoCodecAdapterFactory, nativeP7Track).let {
+                    FireTvChroma(FireTvFelCodecAdapterFactory(videoCodecAdapterFactory, nativeP7Track)).let {
                         if (mvc3d) Mvc3dCodecAdapterFactory(context, it) else it
                     },
                 ).setMediaCodecSelector(mediaCodecSelector)

@@ -19,6 +19,15 @@ pairing cannot precede BL submission. Jellyfin can still transcode a file for
 other reasons, such as unsupported audio or a codec level outside its device
 profile; check the server's playback decision.
 
+## Chroma corrections
+
+Starting with v1.1.2-fel.7, ExoPlayer can request the Cube’s [4K chroma corrections](../README.md#4k-chroma-settings)
+through the optional [Fire TV AV interface](https://github.com/signde/firetv-passthrough/blob/main/docs/CHROMA-INTERFACE.md).
+`ChromaSps` reads the video’s sample position from the AVC or HEVC sequence
+parameter set. `FireTvChroma` holds the session across seeks and closes it
+when the decoder is released. A busy or missing chroma device leaves the
+existing FEL path available.
+
 ## Decoder startup
 
 When the Cube 3 FEL interface is available, `FireTvVideoRenderer` asks Media3
