@@ -53,6 +53,53 @@ class Vc1FrameTimesTest {
     }
 
     @Test
+    fun readsTheFrameRate() {
+        // FRAMERATE_FLAG 1, FRAMERATEIND 0, FRAMERATENR, FRAMERATEDR
+        assertEquals(24000 / 1001f, vc1FrameRate(sequence("10" + "00000001" + "0010")))
+        assertEquals(24f, vc1FrameRate(sequence("10" + "00000001" + "0001")))
+        assertEquals(25f, vc1FrameRate(sequence("10" + "00000010" + "0001")))
+        assertEquals(30000 / 1001f, vc1FrameRate(sequence("10" + "00000011" + "0010")))
+        assertEquals(60000 / 1001f, vc1FrameRate(sequence("10" + "00000101" + "0010")))
+        // FRAMERATEIND 1, FRAMERATEEXP: 768 / 32
+        assertEquals(24f, vc1FrameRate(sequence("11" + "0000001011111111")))
+        // Behind an aspect ratio, one from the table and one of its own
+        assertEquals(24f, vc1FrameRate(sequence("10" + "00000001" + "0001", aspect = "1" + "0001")))
+        assertEquals(24f, vc1FrameRate(sequence("10" + "00000001" + "0001", aspect = "1" + "1111" + "0001000000001001")))
+        // Behind bytes which need emulation prevention
+        val escaped = sequence("10" + "00000001" + "0001", displaySize = "0".repeat(28))
+        assertTrue(escaped.drop(4).windowed(3).any { it == listOf<Byte>(0, 0, 3) })
+        assertEquals(24f, vc1FrameRate(escaped))
+        // In front of the entry point header, as in a file
+        assertEquals(24f, vc1FrameRate(sequence("10" + "00000001" + "0001") + bytes(0, 0, 1, 0x0E, 0x5A, 0xDF)))
+    }
+
+    @Test
+    fun hasNoFrameRateWithoutOneInTheHeader() {
+        assertNull("no display extension", vc1FrameRate(PROGRESSIVE))
+        assertNull("no frame rate", vc1FrameRate(sequence("0")))
+        assertNull("unknown numerator", vc1FrameRate(sequence("10" + "00001000" + "0001")))
+        assertNull("unknown denominator", vc1FrameRate(sequence("10" + "00000001" + "0011")))
+        assertNull("out of range", vc1FrameRate(sequence("11" + "1111111111111111")))
+        assertNull("Main Profile", vc1FrameRate(bytes(0, 0, 1, 0x0F, 0x4A) + ByteArray(20)))
+        assertNull("no header", vc1FrameRate(frame(I, 60)))
+        val whole = sequence("10" + "00000001" + "0001")
+        for (size in 0..whole.size - 3) assertNull("cut to $size", vc1FrameRate(whole.copyOf(size)))
+    }
+
+    @Test
+    fun passesTheFrameRateOnToTheDecoder() {
+        start(FILM)
+        assertEquals(24000 / 1001f, output.format?.frameRate)
+        assertEquals(listOf(FILM.toList()), output.format?.initializationData?.map { it.toList() })
+
+        start()
+        assertEquals("none in the header", Format.NO_VALUE.toFloat(), output.format?.frameRate)
+
+        track.format(vc1Format(FILM).buildUpon().setFrameRate(25f).build())
+        assertEquals("the file's own", 25f, output.format?.frameRate)
+    }
+
+    @Test
     fun tellsReferencePicturesFromBPictures() {
         // PTYPE: P 0, B 10, I 110, BI 1110, skipped 1111
         assertEquals("P B I BI skipped", listOf(true, false, true, false, true), references(false, 0x00, 0x80, 0xC0, 0xE0, 0xF2))
@@ -215,12 +262,12 @@ class Vc1FrameTimesTest {
     @Test
     fun leavesOtherTracksAlone() {
         val h264 =
-            vc1Format(PROGRESSIVE)
+            vc1Format(FILM)
                 .buildUpon()
                 .setSampleMimeType(MimeTypes.VIDEO_H264)
                 .build()
         val mp4 =
-            vc1Format(PROGRESSIVE)
+            vc1Format(FILM)
                 .buildUpon()
                 .setContainerMimeType(MimeTypes.VIDEO_MP4)
                 .build()
@@ -268,6 +315,7 @@ class Vc1FrameTimesTest {
         read(extractor, file)
 
         assertEquals(MimeTypes.VIDEO_VC1, video.format?.sampleMimeType)
+        assertEquals("the reader has none itself", 24000 / 1001f, video.format?.frameRate)
         // The file has whole milliseconds, 40 for each frame.
         assertEquals(listOf(1, 4, 2, 3, 6, 5, 8, 7, 9).map { it * 40_000L }, video.samples.map { it.timeUs })
         pictures.forEachIndexed { i, picture -> assertArrayEquals(frame(picture, 40), video.samples[i].data) }
@@ -428,6 +476,32 @@ class Vc1FrameTimesTest {
         val PROGRESSIVE = bytes(0, 0, 1, 0x0F, 0xDA, 0x3E, 0x3B, 0xF2, 0x1B, 0x80)
         val INTERLACED = bytes(0, 0, 1, 0x0F, 0xDA, 0x3E, 0x3B, 0xF2, 0x1B, 0xC0)
 
+        /** PROGRESSIVE with a display extension: DISP_HORIZ_SIZE and DISP_VERT_SIZE, the aspect ratio and the frame rate. */
+        fun sequence(
+            rate: String,
+            aspect: String = "0",
+            displaySize: String = "00011101111111" + "00010000110111",
+        ): ByteArray {
+            val start = PROGRESSIVE.drop(4).take(5).joinToString("") { (it.toInt() and 0xFF).toString(2).padStart(8, '0') }
+            // PULLDOWN INTERLACE TFCNTRFLAG FINTERPFLAG RESERVED PSF DISPLAY_EXT, and a 1 at the end
+            val bits = start + "1000101" + displaySize + aspect + rate + "1"
+            val data = bits.padEnd((bits.length + 7) / 8 * 8, '0').chunked(8).map { it.toInt(2) }
+            val escaped = mutableListOf(0, 0, 1, 0x0F)
+            var zeros = 0
+            data.forEach {
+                if (zeros == 2 && it <= 3) {
+                    escaped += 3
+                    zeros = 0
+                }
+                escaped += it
+                zeros = if (it == 0) zeros + 1 else 0
+            }
+            return bytes(*escaped.toIntArray())
+        }
+
+        /** 23.976 pictures per second */
+        val FILM = sequence("10" + "00000001" + "0010")
+
         fun frame(
             picture: Int,
             size: Int = 5,
@@ -454,7 +528,7 @@ class Vc1FrameTimesTest {
             val track =
                 number(0xD7, 1) + number(0x73C5, 1) + number(0x83, 1) +
                     element(0x86, "V_MS/VFW/FOURCC".toByteArray()) +
-                    element(0x63A2, bitmapInfo + byteArrayOf(0) + PROGRESSIVE) +
+                    element(0x63A2, bitmapInfo + byteArrayOf(0) + FILM) +
                     element(0xE0, number(0xB0, 1920) + number(0xBA, 1080))
             val blocks =
                 frames.mapIndexed { i, data -> element(0xA3, bytes(0x81, i * 40 shr 8, i * 40, if (i == 0) 0x80 else 0) + data) }

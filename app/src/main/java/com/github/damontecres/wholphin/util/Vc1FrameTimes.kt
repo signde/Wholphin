@@ -10,6 +10,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.container.ParsableNalUnitBitArray
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
@@ -32,6 +33,11 @@ import timber.log.Timber
  * A reference picture is shown when the next reference picture is decoded, and a B picture when it is decoded itself.
  * So a reference picture's time is held back until the next reference picture arrives. pannal's CoreELEC build for
  * Amlogic devices (`vc1_repair_timestamps`) uses the same rule, and checked it against the times on Blu-ray discs.
+ *
+ * media3 does not report a frame rate for Matroska either. Without one, Amlogic's decoder measures it from the first
+ * pictures it shows, and gets it wrong if the film starts with skipped pictures. It uses that rate to work out a time it
+ * has lost, so a picture then comes out far too late every now and then, and the ones after it are dropped. The film's
+ * own header has the frame rate.
  */
 class Vc1FrameTimesExtractorsFactory(
     delegate: ExtractorsFactory,
@@ -83,7 +89,7 @@ private class Vc1FrameTimesExtractor(
     }
 }
 
-/** Replaces the times of a VC-1 track from Matroska; every other track passes unchanged. */
+/** Replaces the times of a VC-1 track from Matroska and adds its frame rate; every other track passes unchanged. */
 internal class Vc1FrameTimesTrackOutput(
     output: TrackOutput,
 ) : ForwardingTrackOutput(output) {
@@ -123,16 +129,19 @@ internal class Vc1FrameTimesTrackOutput(
 
     override fun format(format: Format) {
         releaseAll()
-        val interlace =
+        val header =
             if (format.sampleMimeType == MimeTypes.VIDEO_VC1 && format.containerMimeType == MimeTypes.VIDEO_MATROSKA) {
-                format.initializationData.firstOrNull()?.let { vc1Interlace(it, it.size) }
+                format.initializationData.firstOrNull()
             } else {
                 null
             }
+        val interlace = header?.let { vc1Interlace(it, it.size) }
         state = if (interlace == null) State.OFF else State.CHECKING
         interlaced = interlace ?: false
-        if (format.frameRate > 1f) frameUs = (C.MICROS_PER_SECOND / format.frameRate).toLong()
-        super.format(format)
+        val headerRate = if (format.frameRate == Format.NO_VALUE.toFloat()) header?.let { vc1FrameRate(it) } else null
+        val output = if (headerRate == null) format else format.buildUpon().setFrameRate(headerRate).build()
+        if (output.frameRate > 1f) frameUs = (C.MICROS_PER_SECOND / output.frameRate).toLong()
+        super.format(output)
     }
 
     // The overloads without a sample data part would otherwise go straight to the output.
@@ -280,6 +289,12 @@ internal class Vc1FrameTimesTrackOutput(
 
 private const val SEQUENCE_HEADER = 0x0F
 private const val FRAME = 0x0D
+private const val ZERO: Byte = 0
+private const val ONE: Byte = 1
+private const val ADVANCED_PROFILE = 3
+
+/** From PROFILE to PSF, the fields every sequence header has. */
+private const val SEQUENCE_BITS = 46
 
 /** The position after the start code 00 00 01 [type], or -1. */
 private fun findVc1Unit(
@@ -306,6 +321,54 @@ internal fun vc1Interlace(
     if (start < 0 || start + 6 > size || data[start].toInt() and 0xC0 != 0xC0) return null
     // An emulation prevention byte could only come before that bit in a picture up to 32 pixels wide or 2 high.
     return data[start + 5].toInt() and 0x40 != 0
+}
+
+/** The frame rate in the Advanced Profile sequence header in [data], if it has one. */
+internal fun vc1FrameRate(data: ByteArray): Float? {
+    val start = findVc1Unit(data, data.size, SEQUENCE_HEADER)
+    if (start < 0) return null
+    val end = (start..data.size - 3).firstOrNull { data[it] == ZERO && data[it + 1] == ZERO && data[it + 2] == ONE } ?: data.size
+    val bits = ParsableNalUnitBitArray(data, start, end)
+    if (!bits.canReadBits(SEQUENCE_BITS + 1) || bits.readBits(2) != ADVANCED_PROFILE) return null
+    bits.skipBits(SEQUENCE_BITS - 2)
+    // DISPLAY_EXT, then DISP_HORIZ_SIZE(14) DISP_VERT_SIZE(14) ASPECT_RATIO_FLAG(1)
+    if (!bits.readBit() || !bits.canReadBits(29)) return null
+    bits.skipBits(28)
+    if (bits.readBit()) {
+        // ASPECT_RATIO 15 has its own ASPECT_HORIZ_SIZE(8) and ASPECT_VERT_SIZE(8)
+        if (!bits.canReadBits(4)) return null
+        if (bits.readBits(4) == 15) {
+            if (!bits.canReadBits(16)) return null
+            bits.skipBits(16)
+        }
+    }
+    // FRAMERATE_FLAG FRAMERATEIND
+    if (!bits.canReadBits(14) || !bits.readBit()) return null
+    val rate =
+        if (bits.readBit()) {
+            // FRAMERATEEXP(16), in steps of 1/32
+            if (!bits.canReadBits(16)) return null
+            (bits.readBits(16) + 1) / 32f
+        } else {
+            // FRAMERATENR(8) FRAMERATEDR(4)
+            val numerator =
+                when (bits.readBits(8)) {
+                    1 -> 24_000
+                    2 -> 25_000
+                    3 -> 30_000
+                    4 -> 50_000
+                    5 -> 60_000
+                    6 -> 48_000
+                    7 -> 72_000
+                    else -> return null
+                }
+            when (bits.readBits(4)) {
+                1 -> numerator / 1000f
+                2 -> numerator / 1001f
+                else -> return null
+            }
+        }
+    return rate.takeIf { it in 1f..120f }
 }
 
 /**
