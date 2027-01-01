@@ -46,6 +46,7 @@ enum class PreferenceScreenOption {
     SKIP_SEGMENTS,
     EXPERIMENTAL,
     HDR_FORMATS,
+    FEL,
     ;
 
     companion object {
