@@ -67,4 +67,4 @@ Thanks to [damontecres and the Wholphin contributors](https://github.com/damonte
 <a name="whats-new-in-v112-fel7"></a>
 <a name="changes-in-v112-fel6"></a>
 
-[Release notes for v1.1.2-fel.8 and earlier builds](CHANGELOG.md)
+[Release notes for v1.1.2-fel.9 and earlier builds](CHANGELOG.md)

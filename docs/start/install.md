@@ -12,7 +12,7 @@ These instructions cover the Fire TV Cube (3rd gen, **Gazelle**). The Cube build
 
 1. Back up your app settings and server configuration.
 2. Install the [Fire TV AV main module](https://github.com/signde/firetv-passthrough/releases) through Magisk and reboot into Fire OS. The optional Zygisk companion is unnecessary for FEL. See the [module installation guide](https://signde.github.io/firetv-passthrough/start/install/).
-3. Download the signed **armeabi-v7a** APK from [Wholphin FEL releases](https://github.com/signde/Wholphin/releases). Choose a Cube tag such as `v1.1.2-fel.8`. Tags containing `S928X` target other hardware.
+3. Download the signed **armeabi-v7a** APK from [Wholphin FEL releases](https://github.com/signde/Wholphin/releases). Choose a Cube tag such as `v1.1.2-fel.9`. Tags containing `S928X` target other hardware.
 4. Sideload the APK. If you already use ADB, run `adb install -r` followed by the APK filename on your computer.
 5. Open **Wholphin FEL** and connect to Jellyfin. Select **ExoPlayer** under [Playback Backend](settings.md).
 

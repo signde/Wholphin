@@ -2,6 +2,16 @@
 
 This history covers the Cube 3 fork. See [GitHub Releases](https://github.com/signde/Wholphin/releases) for APKs and earlier builds.
 
+## v1.1.2-fel.9
+
+Thanks to [en6ads](https://github.com/en6ads) for the Cube 3 settings menu, picture improvements and USB DAC support.
+
+- Open **Settings → More → Wholphin FEL settings** for the [Cube 3 playback options](docs/start/settings.md). The upgrade preserves which options were active.
+- ExoPlayer supports the new [1080p deinterlacer and 4K color noise filter bypasses](docs/video/chroma.md) in Fire TV AV v0.4.0 on PS7718.5826N. The 4K chroma corrections now include AV1.
+- **Measure 4K color position** checks for incorrect chroma metadata when you open a title’s details. Playback can still start immediately.
+- Fixed periodic video freezes on Cube 3 when a receiver supports only the DTS core of a DTS-HD track. The receiver still decodes the surround mix.
+- Added PCM output support for USB DACs and improved how Wholphin handles failed Jellyfin video copy checks.
+
 ## v1.1.2-fel.8
 
 Thanks to [en6ads](https://github.com/en6ads) for these playback changes.
