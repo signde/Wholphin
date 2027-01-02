@@ -2,6 +2,7 @@
 
 package com.github.damontecres.wholphin.util
 
+import android.media.AudioFormat
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -48,6 +49,39 @@ class CubeAudioOutputProviderTest {
             assertEquals(768000, captured.captured.bufferSize)
             assertEquals(252, captured.captured.channelMask)
         }
+    }
+
+    @Test
+    fun multichannelDtsCoreUsesTwoChannelCarrierAndKeepsEncodedAudio() {
+        val delegate = mockk<AudioOutputProvider>()
+        val output = mockk<AudioOutput>()
+        val captured = slot<AudioOutputProvider.OutputConfig>()
+        every { delegate.getAudioOutput(capture(captured)) } returns output
+        val provider = CubeAudioOutputProvider(delegate)
+        val dts =
+            AudioOutputProvider.OutputConfig
+                .Builder()
+                .setEncoding(C.ENCODING_DTS)
+                .setSampleRate(48000)
+                .setBufferSize(48000)
+                .setAudioSessionId(105)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                .build()
+        for (mask in listOf(AudioFormat.CHANNEL_OUT_5POINT1, AudioFormat.CHANNEL_OUT_7POINT1_SURROUND)) {
+            val config = dts.buildUpon().setChannelMask(mask).build()
+            assertSame(output, provider.getAudioOutput(config))
+            assertEquals(dts, captured.captured)
+            for (other in listOf(
+                config.buildUpon().setIsOffload(true).build(),
+                config.buildUpon().setIsTunneling(true).build(),
+                config.buildUpon().setEncoding(C.ENCODING_PCM_16BIT).build(),
+            )) {
+                provider.getAudioOutput(other)
+                assertSame(other, captured.captured)
+            }
+        }
+        provider.getAudioOutput(dts)
+        assertSame(dts, captured.captured)
     }
 
     @Test

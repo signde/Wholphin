@@ -4,6 +4,7 @@ package com.github.damontecres.wholphin.util
 
 import android.content.Context
 import android.media.AudioDeviceInfo
+import android.media.AudioFormat
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -74,6 +75,14 @@ internal class CubeAudioOutputProvider(
             val output = delegate.getAudioOutput(config)
             val actualConfig = config.buildUpon().setAudioSessionId(output.audioSessionId).build()
             return seekableOutput(actualConfig, output)
+        }
+        // On Cube 3, a 5.1 mask on the DTS core track can stall video for
+        // about 6.7 s every 10 s. Use the two-channel carrier even for DTS-HD fallback.
+        // The track stays encoded DTS, so the receiver still decodes the surround mix.
+        if (config.encoding == C.ENCODING_DTS && config.channelMask.countOneBits() > 2 &&
+            !config.isOffload && !config.isTunneling
+        ) {
+            return delegate.getAudioOutput(config.buildUpon().setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
         }
         // A new lossless passthrough session must not inherit the old direct output's counter
         // while Fire OS is still processing its asynchronous flush.
